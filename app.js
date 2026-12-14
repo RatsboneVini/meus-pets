@@ -156,6 +156,12 @@ const TYPES = {
       { k: 'name', label: 'Título', t: 'text', req: true }, F.date, { k: 'file', label: 'Arquivo (foto ou PDF)', t: 'file' }, F.notes],
     title: (r) => r.name,
   },
+  nota: {
+    label: 'Observação', plural: 'Observações', icon: '📝',
+    fields: [F.date, { k: 'name', label: 'Título (opcional)', t: 'text', ph: 'ex: Comportamento, Brincadeiras, Lembrar de…' },
+      { k: 'notes', label: 'Observação', t: 'textarea', req: true, ph: 'Escreva aqui qualquer coisa sobre o pet' }],
+    title: (r) => r.name || 'Observação',
+  },
 };
 const KIND_ICON = { Vermífugo: '🪱', 'Antipulgas / carrapatos': '🐜', Banho: '🛁', Tosa: '✂️', Unhas: '💅', Dentes: '🦷', Ouvidos: '👂',
   Consulta: '🩺', Exame: '🧪', Doença: '🤒', Alergia: '🤧', Sintoma: '⚠️', Cirurgia: '🏥', Internação: '🏥' };
@@ -168,7 +174,7 @@ const recsOf = (petId, type) => state.records
   .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
 const petIcon = (p) => SPECIES[p?.species] || '🐾';
 const petColor = (p) => 'c' + ((Math.max(0, state.pets.indexOf(p)) % 6) + 1);
-const TYPE_COLOR = { peso: 'c2', vacina: 'c1', remedio: 'c4', alimentacao: 'c5', saude: 'c3', cuidado: 'c2', evento: 'c4', despesa: 'c5', documento: 'c6' };
+const TYPE_COLOR = { peso: 'c2', vacina: 'c1', remedio: 'c4', alimentacao: 'c5', saude: 'c3', cuidado: 'c2', evento: 'c4', despesa: 'c5', documento: 'c6', nota: 'c3' };
 const icoHTML = (r) => `<div class="ico ${TYPE_COLOR[r.type] || ''}">${recIcon(r)}</div>`;
 const avatarHTML = (p, cls = '') => `<div class="avatar ${cls} ${p?.id ? petColor(p) : ''}">${p?.photo ? `<img src="${p.photo}" alt="">` : petIcon(p)}</div>`;
 
@@ -305,7 +311,7 @@ function renderHome() {
 }
 
 const PET_TABS = [['resumo', 'Resumo'], ['peso', '⚖️ Peso'], ['vacina', '💉 Vacinas'], ['remedio', '💊 Medicamentos'], ['alimentacao', '🥣 Alimentação'],
-  ['saude', '🩺 Saúde'], ['cuidado', '🛁 Cuidados'], ['evento', '📅 Compromissos'], ['despesa', '💰 Gastos'], ['documento', '📁 Documentos']];
+  ['saude', '🩺 Saúde'], ['cuidado', '🛁 Cuidados'], ['evento', '📅 Compromissos'], ['despesa', '💰 Gastos'], ['documento', '📁 Documentos'], ['nota', '📝 Observações']];
 
 function renderPet(id, tab) {
   const p = petById(id);
@@ -357,7 +363,7 @@ function recordItem(r) {
   const right = Number(r.cost) > 0 ? money(r.cost) : '';
   return `<div class="item ${r.done ? 'done' : ''}" data-rec="${r.id}">${icoHTML(r)}
     <div class="body"><div class="t">${esc(T.title(r))}</div><div class="s">${esc(sub.filter(Boolean).join(' · '))}</div>
-    ${r.notes ? `<div class="s">${esc(r.notes)}</div>` : ''}</div>
+    ${r.notes ? `<div class="s" style="white-space:pre-line">${esc(r.notes)}</div>` : ''}</div>
     <div class="right">${right}${r.fileId ? `<div><button class="btn sm" data-file="${r.fileId}">Abrir</button></div>` : ''}</div></div>`;
 }
 
@@ -381,6 +387,9 @@ function petSummary(p) {
   if (meds.length) h += `<h2>Medicamentos em uso</h2><div class="list">${meds.map(recordItem).join('')}</div>`;
   if (cond.length) h += `<h2>Doenças e alergias</h2><div class="list">${cond.map(recordItem).join('')}</div>`;
   if (food) h += `<h2>Alimentação atual</h2><div class="list">${recordItem(food)}</div>`;
+  const notas = recsOf(p.id, 'nota').slice(0, 3);
+  h += `<h2>Observações</h2>` + (notas.length ? `<div class="list">${notas.map(recordItem).join('')}</div>` : '')
+    + `<div class="row" style="margin-top:8px"><button class="btn sm" data-add="nota">📝 Nova observação</button></div>`;
 
   const facts = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Pelagem / cor', p.color], ['Castrado(a)', p.neutered ? 'Sim' : (p.neutered === false ? 'Não' : '')],
     ['Microchip', p.chip], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
