@@ -35,10 +35,10 @@ const fileSet = (k, v) => idb('files', 'readwrite', (s) => s.put(v, k));
 const fileDel = (k) => idb('files', 'readwrite', (s) => s.delete(k));
 const fileKeys = () => idb('files', 'readonly', (s) => s.getAllKeys());
 
-let state = { pets: [], records: [], settings: {} };
+let state = { pets: [], records: [], contacts: [], stock: [], settings: {} };
 async function load() {
   const s = await kvGet('state');
-  if (s) state = Object.assign({ pets: [], records: [], settings: {} }, s);
+  if (s) state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, s);
 }
 async function save() {
   await kvSet('state', state);
@@ -85,6 +85,7 @@ function toast(msg) {
 
 /* ---------------- Tipos de registro ---------------- */
 const SPECIES = { Cachorro: '🐶', Gato: '🐱', Ave: '🐦', Coelho: '🐰', Roedor: '🐹', Peixe: '🐟', Réptil: '🦎', Outro: '🐾' };
+const BLOOD_TYPES = ['A', 'B', 'AB', 'DEA 1.1 positivo', 'DEA 1.1 negativo', 'Não sei'];
 const VACINAS_SUG = ['V8', 'V10', 'V11', 'Antirrábica', 'Gripe canina (tosse dos canis)', 'Giárdia', 'Leishmaniose', 'V3 felina', 'V4 felina', 'V5 felina', 'FeLV'];
 
 const F = {
@@ -226,6 +227,8 @@ function render() {
   else if (route === 'agenda') renderAgenda();
   else if (route === 'gastos') renderGastos();
   else if (route === 'config') renderConfig();
+  else if (route === 'estoque') renderEstoque();
+  else if (route === 'contatos') renderContatos();
   else renderHome();
   window.scrollTo(0, 0);
 }
@@ -294,6 +297,8 @@ function renderHome() {
     html += `<h2>Próximos 14 dias</h2>`;
     html += soon.length ? reminderList(soon)
       : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
+    const low = state.stock.filter((it) => stockStatus(it).low);
+    if (low.length) html += `<h2>Estoque acabando</h2><div class="list">${low.map(stockItemHTML).join('')}</div>`;
     html += petsHTML;
     const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
     if (meds.length) {
@@ -307,6 +312,7 @@ function renderHome() {
   const ap = $('#addPet'); if (ap) ap.onclick = () => openPetForm();
   const ih = $('#impHome'); if (ih) ih.onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
   bindItems();
+  bindStock();
   fab(() => openPetForm(), 'Cadastrar pet');
 }
 
@@ -391,9 +397,10 @@ function petSummary(p) {
   h += `<h2>Observações</h2>` + (notas.length ? `<div class="list">${notas.map(recordItem).join('')}</div>` : '')
     + `<div class="row" style="margin-top:8px"><button class="btn sm" data-add="nota">📝 Nova observação</button></div>`;
 
-  const facts = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Pelagem / cor', p.color], ['Castrado(a)', p.neutered ? 'Sim' : (p.neutered === false ? 'Não' : '')],
-    ['Microchip', p.chip], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
-  if (facts.length) h += `<h2>Ficha</h2><div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`;
+  const facts = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Pelagem / cor', p.color], ['Castrado(a)', p.neutered ? 'Sim' + (p.neuterDate ? ` (em ${fmtD(p.neuterDate)})` : '') : (p.neutered === false ? 'Não' : '')],
+    ['Microchip', p.chip], ['Tipo sanguíneo', p.blood], ['Peso ideal', p.idealWeight ? p.idealWeight + ' kg' : ''], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
+  h += `<h2>Ficha</h2><div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${!p.chip || !p.blood || !p.color ? `<p class="small muted" style="margin:10px 0 0">Complete castração, microchip, pelagem e tipo sanguíneo em <b>Editar</b>.</p>` : ''}</div>`;
 
   h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
   return h;
@@ -505,11 +512,162 @@ function renderConfig() {
   view.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = async () => { state.settings.theme = b.dataset.theme; applyTheme(); await save(); renderConfig(); }));
   $('#wipe').onclick = async () => {
     if (!confirm('Apagar TODOS os pets e registros deste aparelho? Isso não pode ser desfeito.')) return;
-    state = { pets: [], records: [], settings: {} };
+    state = { pets: [], records: [], contacts: [], stock: [], settings: {} };
     for (const k of await fileKeys()) await fileDel(k);
     await save(); toast('Dados apagados'); go('home');
   };
 }
+/* ---------------- Contatos ---------------- */
+const CONTACT_KINDS = { 'Veterinário': '🩺', 'Clínica 24h': '🚑', 'Pet shop': '🛍️', 'Banho e tosa': '🛁', 'Hotel / cuidador': '🏠', 'Outro': '📇' };
+const CONTACT_FIELDS = [
+  { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(CONTACT_KINDS), req: true, half: true },
+  { k: 'name', label: 'Nome', t: 'text', req: true, half: true },
+  { k: 'phone', label: 'Telefone', t: 'tel', ph: '(11) 91234-5678', half: true },
+  { k: 'hours', label: 'Horário', t: 'text', ph: 'ex: 24 horas, seg a sáb 9h às 18h', half: true },
+  { k: 'address', label: 'Endereço', t: 'text' },
+  { k: 'notes', label: 'Observações', t: 'textarea' },
+];
+const digits = (s) => String(s || '').replace(/\D/g, '');
+const waNumber = (s) => { const d = digits(s); return d.length <= 11 ? '55' + d : d; };
+
+function renderContatos() {
+  setChrome('Contatos');
+  const order = Object.keys(CONTACT_KINDS);
+  const list = state.contacts.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.name.localeCompare(b.name));
+  let h = '';
+  if (!list.length) {
+    h = `<div class="empty"><div class="big">📞</div><p>Guarde aqui o veterinário, a clínica 24h, o pet shop e outros contatos importantes.</p>
+      <button class="btn primary" id="addC">+ Adicionar contato</button></div>`;
+  } else {
+    h = `<div class="list">${list.map((c, i) => `<div class="item" data-contact="${c.id}">
+      <div class="ico c${(i % 6) + 1}">${CONTACT_KINDS[c.kind] || '📇'}</div>
+      <div class="body"><div class="t">${esc(c.name)}</div>
+        <div class="s">${esc([c.kind, c.phone, c.hours].filter(Boolean).join(' · '))}</div>
+        ${c.address ? `<div class="s">${esc(c.address)}</div>` : ''}
+        ${c.notes ? `<div class="s" style="white-space:pre-line">${esc(c.notes)}</div>` : ''}
+        <div class="row" style="margin-top:8px">
+          ${c.phone ? `<a class="btn sm primary" href="tel:${digits(c.phone)}">📞 Ligar</a>
+          <a class="btn sm" href="https://wa.me/${waNumber(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+          ${c.address ? `<a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}" target="_blank" rel="noopener">📍 Mapa</a>` : ''}
+        </div></div></div>`).join('')}</div>`;
+  }
+  view.innerHTML = h;
+  const add = $('#addC'); if (add) add.onclick = () => openContactForm();
+  view.querySelectorAll('[data-contact]').forEach((el) => (el.onclick = (e) => { if (e.target.closest('a')) return; openContactForm(state.contacts.find((c) => c.id === el.dataset.contact)); }));
+  fab(() => openContactForm(), 'Novo contato');
+}
+function openContactForm(c) {
+  openModal({
+    title: c ? 'Editar contato' : '📞 Novo contato',
+    body: fieldsHTML(CONTACT_FIELDS, c || {}),
+    onSave: async (fd) => {
+      const data = Object.fromEntries(CONTACT_FIELDS.map((f) => [f.k, (fd.get(f.k) || '').toString().trim()]));
+      if (c) Object.assign(c, data); else state.contacts.push({ id: uid(), created: Date.now(), ...data });
+      await save(); toast('Contato salvo'); render();
+    },
+    onDelete: c ? async () => { state.contacts = state.contacts.filter((x) => x.id !== c.id); await save(); toast('Contato excluído'); render(); } : null,
+  });
+}
+
+/* ---------------- Estoque ---------------- */
+const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Tapete higiênico': '🧻', 'Outro': '📦' };
+const STOCK_FIELDS = [
+  { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(STOCK_KINDS), req: true, half: true },
+  { k: 'name', label: 'Produto / marca', t: 'text', req: true, half: true },
+  { k: 'qty', label: 'Quanto tem agora', t: 'number', req: true, half: true },
+  { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
+  { k: 'daily', label: 'Quanto gasta por dia (na mesma unidade)', t: 'number', req: true, ph: 'ex: 0,4' },
+  { k: 'alertDays', label: 'Avisar quando faltar quantos dias?', t: 'number', ph: '7', half: true },
+  { k: 'shop', label: 'Onde compra', t: 'text', half: true },
+  { k: 'notes', label: 'Observações', t: 'textarea' },
+];
+function stockStatus(it) {
+  const daily = Number(it.daily) || 0;
+  const used = daily * Math.max(0, diffDays(today(), it.updated || today()));
+  const left = Math.max(0, (Number(it.qty) || 0) - used);
+  const days = daily > 0 ? Math.floor(left / daily) : Infinity;
+  const alert = Number(it.alertDays) || 7;
+  const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
+  return { left, days, low: days <= alert, out: left <= 0,
+    leftLabel: `${fmt(left)} ${it.unit}`, endDate: days === Infinity ? '' : addDays(today(), days) };
+}
+function stockItemHTML(it, i = 0) {
+  const st = stockStatus(it);
+  const pct = Number(it.qty) > 0 ? Math.min(100, (st.left / Number(it.qty)) * 100) : 0;
+  const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}</span>`
+    : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
+  return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
+    <div class="body"><div class="t">${esc(it.name)}</div>
+      <div class="s">${esc(it.kind)} · resta ~${esc(st.leftLabel)}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}</div>
+      <div style="height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${st.low ? 'var(--warn)' : 'var(--btn)'}"></div></div>
+    </div>
+    <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-restock="${it.id}">🛒 Comprei</button></div></div></div>`;
+}
+function bindStock(root = view) {
+  root.querySelectorAll('[data-restock]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openRestock(state.stock.find((x) => x.id === b.dataset.restock)); }));
+  root.querySelectorAll('[data-stock]').forEach((el) => (el.onclick = () => openStockForm(state.stock.find((x) => x.id === el.dataset.stock))));
+}
+function renderEstoque() {
+  setChrome('Estoque');
+  const items = state.stock.slice().sort((a, b) => stockStatus(a).days - stockStatus(b).days);
+  view.innerHTML = items.length
+    ? `<p class="muted small" style="margin-top:0">O app desconta sozinho o consumo de cada dia. Quando comprar, toque em "Comprei"; se a conta estiver diferente, toque no item e corrija.</p>
+       <div class="list">${items.map(stockItemHTML).join('')}</div>`
+    : `<div class="empty"><div class="big">📦</div><p>Cadastre ração, areia, sachês e o que mais quiser acompanhar. O app avisa quando estiver acabando.</p>
+       <button class="btn primary" id="addS">+ Adicionar item</button></div>`;
+  const add = $('#addS'); if (add) add.onclick = () => openStockForm();
+  bindStock();
+  fab(() => openStockForm(), 'Novo item de estoque');
+}
+function openStockForm(it) {
+  const cur = it ? { ...it, qty: Math.round(stockStatus(it).left * 100) / 100 } : { alertDays: 7 };
+  openModal({
+    title: it ? 'Editar item' : '📦 Novo item de estoque',
+    body: fieldsHTML(STOCK_FIELDS, cur),
+    onSave: async (fd) => {
+      const data = {};
+      for (const f of STOCK_FIELDS) {
+        let v = (fd.get(f.k) || '').toString().trim();
+        if (f.t === 'number') { v = num(v); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
+        data[f.k] = v === '' ? null : v;
+      }
+      data.updated = today();
+      if (it) Object.assign(it, data); else state.stock.push({ id: uid(), created: Date.now(), ...data });
+      await save(); toast('Estoque salvo'); render();
+    },
+    onDelete: it ? async () => { state.stock = state.stock.filter((x) => x.id !== it.id); await save(); toast('Item excluído'); render(); } : null,
+  });
+}
+function openRestock(it) {
+  const st = stockStatus(it);
+  openModal({
+    title: `🛒 Comprei: ${it.name}`,
+    body: `<p class="muted small" style="margin-top:0">Agora resta ~${esc(st.leftLabel)}.</p>
+      ${fieldHTML({ k: 'add', label: `Quanto comprou (${it.unit})`, t: 'number', req: true }, '')}
+      ${fieldHTML({ k: 'cost', label: 'Quanto pagou (R$) — opcional, entra nos Gastos', t: 'money' }, '')}
+      ${state.pets.length > 1 ? `<div class="field"><label>Dividir o gasto entre</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) => {
+        const on = it.kind === 'Areia' ? p.species === 'Gato' : true;
+        return `<label class="chip ${on ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${on ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`; }).join('')}</div></div>` : ''}`,
+    onOpen: () => document.querySelectorAll('#modalBody input[name="pets"]').forEach((b) => (b.onchange = () => b.parentElement.classList.toggle('active', b.checked))),
+    onSave: async (fd) => {
+      const add = num(fd.get('add')); const cost = num(fd.get('cost'));
+      if (add == null || isNaN(add) || add <= 0) { toast('Informe quanto comprou'); return false; }
+      if (cost != null && isNaN(cost)) { toast('Valor inválido'); return false; }
+      it.qty = Math.round((st.left + add) * 100) / 100; it.updated = today();
+      const petIds = state.pets.length > 1 ? fd.getAll('pets') : state.pets.map((p) => p.id);
+      if (cost > 0 && !petIds.length) { toast('Marque pelo menos um pet para o gasto'); return false; }
+      if (cost > 0 && petIds.length) {
+        const cat = /Ração|Petisco/.test(it.kind) ? 'Ração e petiscos' : it.kind === 'Medicamento' ? 'Medicamentos' : it.kind === 'Areia' || it.kind === 'Tapete higiênico' ? 'Banho e higiene' : 'Outros';
+        // o gasto é dividido igualmente entre os pets, para o total por pet ficar certo
+        const each = Math.round((cost / petIds.length) * 100) / 100;
+        petIds.forEach((pid) => state.records.push({ id: uid(), type: 'despesa', petId: pid, created: Date.now(), category: cat,
+          name: petIds.length > 1 ? `${it.name} (dividido entre ${petIds.length})` : it.name, date: today(), cost: each, notes: null }));
+      }
+      await save(); toast('Estoque atualizado'); render();
+    },
+  });
+}
+
 function applyTheme() {
   const t = state.settings.theme;
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
@@ -572,7 +730,10 @@ function openPetForm(pet) {
     ${fieldHTML({ k: 'breed', label: 'Raça', t: 'text', ph: 'ex: SRD, Shih Tzu' }, p.breed)}</div>
     <div class="field-row">${fieldHTML({ k: 'sex', label: 'Sexo', t: 'select', opts: ['Macho', 'Fêmea'] }, p.sex)}
     ${fieldHTML({ k: 'birth', label: 'Nascimento (aprox. se não souber)', t: 'date' }, p.birth)}</div>
-    <label class="check"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label>
+    <div class="field-row"><div><label class="check" style="margin-top:28px"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label></div>
+    ${fieldHTML({ k: 'neuterDate', label: 'Data da castração', t: 'date' }, p.neuterDate)}</div>
+    <div class="field-row">${fieldHTML({ k: 'blood', label: 'Tipo sanguíneo', t: 'text', list: BLOOD_TYPES, ph: 'ex: A, B, DEA 1.1 negativo' }, p.blood)}
+    ${fieldHTML({ k: 'idealWeight', label: 'Peso ideal (kg)', t: 'text', ph: 'opcional' }, p.idealWeight)}</div>
     <div class="field-row">${fieldHTML({ k: 'color', label: 'Pelagem / cor', t: 'text' }, p.color)}
     ${fieldHTML({ k: 'chip', label: 'Microchip', t: 'text' }, p.chip)}</div>
     <div class="field-row">${fieldHTML({ k: 'vet', label: 'Veterinário', t: 'text' }, p.vet)}
@@ -589,7 +750,7 @@ function openPetForm(pet) {
       };
     },
     onSave: async (fd) => {
-      const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'color', 'chip', 'vet', 'vetPhone', 'notes'].map((k) => [k, (fd.get(k) || '').trim()]));
+      const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
       data.photo = photo;
       if (pet) Object.assign(pet, data);
@@ -784,11 +945,12 @@ async function importBackup(file) {
       : 'replace';
     if (mode === 'replace') {
       for (const k of await fileKeys()) await fileDel(k);
-      state = Object.assign({ pets: [], records: [], settings: {} }, data.state);
+      state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, data.state);
     } else {
       const has = (arr, id) => arr.some((x) => x.id === id);
       data.state.pets.forEach((p) => { if (!has(state.pets, p.id)) state.pets.push(p); });
       data.state.records.forEach((r) => { if (!has(state.records, r.id)) state.records.push(r); });
+      ['contacts', 'stock'].forEach((k) => (data.state[k] || []).forEach((x) => { if (!has(state[k], x.id)) state[k].push(x); }));
     }
     for (const [k, f] of Object.entries(data.files || {})) await fileSet(k, { name: f.name, type: f.type, blob: await dataURLToBlob(f.data) });
     await save(); applyTheme();
@@ -839,12 +1001,15 @@ async function notifyDue(force) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   if (!force && state.settings.lastNotify === today()) return;
   const due = reminders().filter((x) => x.when <= today());
+  const low = state.stock.filter((it) => stockStatus(it).low);
   state.settings.lastNotify = today(); await save();
-  if (!due.length) return force && toast('Nada para hoje');
-  const body = due.slice(0, 5).map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).join('\n') + (due.length > 5 ? `\n+${due.length - 5}` : '');
+  if (!due.length && !low.length) return force && toast('Nada para hoje');
+  const lines = due.map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).concat(low.map((it) => `📦 ${it.name} acabando`));
+  const body = lines.slice(0, 6).join('\n') + (lines.length > 6 ? `\n+${lines.length - 6}` : '');
   const reg = await navigator.serviceWorker?.getRegistration();
   const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-hoje' };
-  if (reg) reg.showNotification(`🐾 ${due.length} lembrete(s) de hoje`, opts); else new Notification(`🐾 ${due.length} lembrete(s) de hoje`, opts);
+  const ttl = `🐾 ${lines.length} aviso(s) de hoje`;
+  if (reg) reg.showNotification(ttl, opts); else new Notification(ttl, opts);
 }
 
 /* ---------------- Instalação (PWA) ---------------- */
@@ -862,7 +1027,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
     if (!state.pets.length) {
       try {
         const data = await (await fetch('inicial.json', { cache: 'no-store' })).json();
-        state = Object.assign({ pets: [], records: [], settings: {} }, data.state);
+        state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, data.state);
         await save();
         setTimeout(() => toast(`${state.pets.length} pets carregados 🐾`), 300);
       } catch (e) { console.error(e); }

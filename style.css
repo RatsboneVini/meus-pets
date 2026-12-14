@@ -55,7 +55,7 @@ main { max-width: 860px; margin: 0 auto; padding: 16px; outline: none; }
 }
 .tabbar button {
   flex: 1; max-width: 160px; background: none; border: 0; padding: 8px 0 10px;
-  font-size: .75rem; color: var(--muted); cursor: pointer;
+  font-size: .68rem; color: var(--muted); cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
 .tabbar button span { font-size: 1.3rem; }
@@ -187,3 +187,6 @@ dialog h2 { margin: 0 0 12px; }
 .topbar h1::before { content: "🐾 "; }
 .pet-card .avatar, .pet-head .avatar { background: var(--card) !important; }
 .pet-head .avatar { box-shadow: 0 0 0 4px var(--p1); }
+
+a.btn { text-decoration: none; color: inherit; display: inline-block; }
+a.btn.primary { color: var(--btn-ink); }
