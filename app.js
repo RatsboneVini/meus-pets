@@ -1,0 +1,866 @@
+/* Meus Pets — app web instalável (PWA), dados salvos só no aparelho (IndexedDB). */
+'use strict';
+
+/* ---------------- Armazenamento (IndexedDB) ---------------- */
+const DB_NAME = 'meus-pets';
+let dbPromise;
+function openDB() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore('kv');
+        db.createObjectStore('files');
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  return dbPromise;
+}
+async function idb(store, mode, fn) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode);
+    const r = fn(tx.objectStore(store));
+    tx.oncomplete = () => resolve(r && 'result' in r ? r.result : undefined);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+const kvGet = (k) => idb('kv', 'readonly', (s) => s.get(k));
+const kvSet = (k, v) => idb('kv', 'readwrite', (s) => s.put(v, k));
+const fileGet = (k) => idb('files', 'readonly', (s) => s.get(k));
+const fileSet = (k, v) => idb('files', 'readwrite', (s) => s.put(v, k));
+const fileDel = (k) => idb('files', 'readwrite', (s) => s.delete(k));
+const fileKeys = () => idb('files', 'readonly', (s) => s.getAllKeys());
+
+let state = { pets: [], records: [], settings: {} };
+async function load() {
+  const s = await kvGet('state');
+  if (s) state = Object.assign({ pets: [], records: [], settings: {} }, s);
+}
+async function save() {
+  await kvSet('state', state);
+}
+
+/* ---------------- Utilidades ---------------- */
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad = (n) => String(n).padStart(2, '0');
+const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => toISO(new Date());
+const parseD = (s) => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtD = (s) => { const d = parseD(s); return d ? d.toLocaleDateString('pt-BR') : ''; };
+const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return toISO(d); };
+const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 86400000);
+const money = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const num = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
+
+function age(birth) {
+  if (!birth) return '';
+  const b = parseD(birth), n = new Date();
+  let months = (n.getFullYear() - b.getFullYear()) * 12 + (n.getMonth() - b.getMonth());
+  if (n.getDate() < b.getDate()) months--;
+  if (months < 0) return '';
+  const y = Math.floor(months / 12), m = months % 12;
+  if (y === 0) return m <= 0 ? 'menos de 1 mês' : `${m} ${m === 1 ? 'mês' : 'meses'}`;
+  return `${y} ${y === 1 ? 'ano' : 'anos'}` + (m ? ` e ${m} ${m === 1 ? 'mês' : 'meses'}` : '');
+}
+function relDays(s) {
+  const d = diffDays(s, today());
+  if (d === 0) return 'hoje';
+  if (d === 1) return 'amanhã';
+  if (d === -1) return 'ontem';
+  return d > 0 ? `em ${d} dias` : `há ${-d} dias`;
+}
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---------------- Tipos de registro ---------------- */
+const SPECIES = { Cachorro: '🐶', Gato: '🐱', Ave: '🐦', Coelho: '🐰', Roedor: '🐹', Peixe: '🐟', Réptil: '🦎', Outro: '🐾' };
+const VACINAS_SUG = ['V8', 'V10', 'V11', 'Antirrábica', 'Gripe canina (tosse dos canis)', 'Giárdia', 'Leishmaniose', 'V3 felina', 'V4 felina', 'V5 felina', 'FeLV'];
+
+const F = {
+  date: { k: 'date', label: 'Data', t: 'date', req: true, def: () => today() },
+  next: (label = 'Próxima data / lembrete') => ({ k: 'nextDate', label, t: 'date' }),
+  cost: { k: 'cost', label: 'Custo (R$)', t: 'money' },
+  vet: { k: 'vet', label: 'Veterinário / local', t: 'text' },
+  notes: { k: 'notes', label: 'Observações', t: 'textarea' },
+};
+
+const TYPES = {
+  peso: {
+    label: 'Peso', plural: 'Peso', icon: '⚖️',
+    fields: [F.date, { k: 'kg', label: 'Peso (kg)', t: 'number', step: '0.01', req: true }, F.notes],
+    title: (r) => `${String(r.kg).replace('.', ',')} kg`,
+  },
+  vacina: {
+    label: 'Vacina', plural: 'Vacinas', icon: '💉', finCat: 'Veterinário',
+    fields: [{ k: 'name', label: 'Vacina', t: 'text', list: VACINAS_SUG, req: true }, F.date, F.next('Próximo reforço'),
+      { k: 'lote', label: 'Lote', t: 'text', half: true }, { ...F.vet, half: true }, F.cost, F.notes],
+    title: (r) => r.name,
+  },
+  remedio: {
+    label: 'Medicamento', plural: 'Medicamentos', icon: '💊', finCat: 'Medicamentos',
+    fields: [{ k: 'name', label: 'Medicamento', t: 'text', req: true },
+      { k: 'dose', label: 'Dosagem prescrita', t: 'text', ph: 'ex: 1 comprimido de 50 mg', half: true },
+      { k: 'freq', label: 'Frequência', t: 'text', ph: 'ex: a cada 12 h', half: true },
+      { ...F.date, label: 'Início' }, { k: 'days', label: 'Duração (dias) — vazio se contínuo', t: 'number', step: '1', half: true },
+      { k: 'reason', label: 'Motivo', t: 'text', half: true }, F.cost, F.notes],
+    title: (r) => r.name + (r.dose ? ` · ${r.dose}` : ''),
+  },
+  alimentacao: {
+    label: 'Alimentação', plural: 'Alimentação', icon: '🥣', finCat: 'Ração e petiscos',
+    fields: [{ k: 'brand', label: 'Marca', t: 'text', req: true, half: true },
+      { k: 'kind', label: 'Tipo', t: 'select', opts: ['Ração seca', 'Ração úmida', 'Alimentação natural', 'Petisco', 'Suplemento', 'Outro'], half: true },
+      { k: 'flavor', label: 'Sabor / linha', t: 'text', half: true },
+      { k: 'amount', label: 'Quantidade', t: 'text', ph: 'ex: 150 g/dia em 2 refeições', half: true },
+      { ...F.date, label: 'Desde' }, F.cost, F.notes],
+    title: (r) => [r.brand, r.flavor].filter(Boolean).join(' · '),
+  },
+  saude: {
+    label: 'Saúde', plural: 'Saúde', icon: '🩺', finCat: 'Veterinário',
+    fields: [{ k: 'kind', label: 'Tipo', t: 'select', opts: ['Consulta', 'Exame', 'Doença', 'Alergia', 'Sintoma', 'Cirurgia', 'Internação'], req: true },
+      { k: 'name', label: 'Descrição', t: 'text', req: true, ph: 'ex: Check-up anual, Hemograma, Dermatite' },
+      F.date, F.next('Retorno / próxima'), F.vet, F.cost, F.notes],
+    title: (r) => `${r.kind}: ${r.name}`,
+  },
+  cuidado: {
+    label: 'Cuidado', plural: 'Cuidados', icon: '🛁', finCat: 'Banho e higiene',
+    fields: [{ k: 'kind', label: 'Tipo', t: 'select', opts: ['Banho', 'Tosa', 'Antipulgas / carrapatos', 'Vermífugo', 'Unhas', 'Dentes', 'Ouvidos', 'Outro'], req: true },
+      { k: 'name', label: 'Produto / local', t: 'text' }, F.date, F.next('Próxima vez'), F.cost, F.notes],
+    title: (r) => r.kind + (r.name ? ` · ${r.name}` : ''),
+  },
+  evento: {
+    label: 'Compromisso', plural: 'Compromissos', icon: '📅',
+    fields: [{ k: 'name', label: 'Compromisso', t: 'text', req: true }, { ...F.date, label: 'Data' },
+      { k: 'time', label: 'Hora', t: 'time', half: true }, { k: 'place', label: 'Local', t: 'text', half: true }, F.notes],
+    title: (r) => r.name,
+  },
+  despesa: {
+    label: 'Gasto', plural: 'Gastos', icon: '💰',
+    fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: ['Ração e petiscos', 'Veterinário', 'Medicamentos', 'Banho e higiene', 'Acessórios e brinquedos', 'Plano de saúde', 'Hospedagem / passeador', 'Outros'], req: true },
+      { k: 'name', label: 'Descrição', t: 'text' }, F.date, { ...F.cost, req: true }, F.notes],
+    title: (r) => r.name || r.category,
+  },
+  documento: {
+    label: 'Documento', plural: 'Documentos', icon: '📁',
+    fields: [{ k: 'kind', label: 'Tipo', t: 'select', opts: ['Carteirinha de vacinação', 'Receita', 'Exame', 'Fotografia', 'Laudo', 'Registro / pedigree', 'Outro'], req: true },
+      { k: 'name', label: 'Título', t: 'text', req: true }, F.date, { k: 'file', label: 'Arquivo (foto ou PDF)', t: 'file' }, F.notes],
+    title: (r) => r.name,
+  },
+};
+const KIND_ICON = { Vermífugo: '🪱', 'Antipulgas / carrapatos': '🐜', Banho: '🛁', Tosa: '✂️', Unhas: '💅', Dentes: '🦷', Ouvidos: '👂',
+  Consulta: '🩺', Exame: '🧪', Doença: '🤒', Alergia: '🤧', Sintoma: '⚠️', Cirurgia: '🏥', Internação: '🏥' };
+const recIcon = (r) => KIND_ICON[r.kind] || TYPES[r.type].icon;
+const finCategory = (r) => (r.type === 'despesa' ? r.category : TYPES[r.type]?.finCat || 'Outros');
+
+const petById = (id) => state.pets.find((p) => p.id === id);
+const recsOf = (petId, type) => state.records
+  .filter((r) => r.petId === petId && (!type || r.type === type))
+  .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
+const petIcon = (p) => SPECIES[p?.species] || '🐾';
+const petColor = (p) => 'c' + ((Math.max(0, state.pets.indexOf(p)) % 6) + 1);
+const TYPE_COLOR = { peso: 'c2', vacina: 'c1', remedio: 'c4', alimentacao: 'c5', saude: 'c3', cuidado: 'c2', evento: 'c4', despesa: 'c5', documento: 'c6' };
+const icoHTML = (r) => `<div class="ico ${TYPE_COLOR[r.type] || ''}">${recIcon(r)}</div>`;
+const avatarHTML = (p, cls = '') => `<div class="avatar ${cls} ${p?.id ? petColor(p) : ''}">${p?.photo ? `<img src="${p.photo}" alt="">` : petIcon(p)}</div>`;
+
+function medStatus(r) {
+  if (!r.days) return { active: true, label: 'Uso contínuo' };
+  const end = addDays(r.date, Number(r.days) - 1);
+  if (end < today()) return { active: false, label: `Terminou em ${fmtD(end)}` };
+  if (r.date > today()) return { active: false, label: `Começa ${relDays(r.date)}` };
+  return { active: true, label: `Até ${fmtD(end)} (${diffDays(end, today()) + 1} dia(s))` };
+}
+
+/* Lembretes: tudo que tem próxima data e ainda não foi feito */
+function reminders() {
+  const out = [];
+  for (const r of state.records) {
+    if (r.done) continue;
+    const pet = petById(r.petId);
+    if (!pet) continue;
+    if (r.type === 'evento' && r.date) out.push({ r, pet, when: r.date });
+    else if (r.nextDate) out.push({ r, pet, when: r.nextDate });
+  }
+  return out.sort((a, b) => a.when.localeCompare(b.when));
+}
+function reminderLabel({ r }) {
+  if (r.type === 'vacina') return `Reforço: ${r.name}`;
+  if (r.type === 'saude') return `Retorno: ${r.name}`;
+  if (r.type === 'cuidado') return r.kind + (r.name ? ` · ${r.name}` : '');
+  return TYPES[r.type].title(r);
+}
+
+/* ---------------- Roteamento ---------------- */
+const view = $('#view');
+function go(hash) { location.hash = hash; }
+window.addEventListener('hashchange', render);
+
+function setChrome(title, back) {
+  $('#title').textContent = title;
+  $('#backBtn').hidden = !back;
+  $('#backBtn').onclick = () => (back === true ? history.back() : go(back));
+  const route = location.hash.slice(1).split('/')[0] || 'home';
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.route === (route === 'pet' ? 'home' : route)));
+}
+document.querySelectorAll('.tabbar button').forEach((b) => (b.onclick = () => go(b.dataset.route)));
+
+function render() {
+  const [route, ...args] = location.hash.slice(1).split('/');
+  document.querySelectorAll('.fab').forEach((f) => f.remove());
+  if (route === 'pet' && petById(args[0])) renderPet(args[0], args[1] || 'resumo');
+  else if (route === 'agenda') renderAgenda();
+  else if (route === 'gastos') renderGastos();
+  else if (route === 'config') renderConfig();
+  else renderHome();
+  window.scrollTo(0, 0);
+}
+
+function fab(onclick, label = 'Adicionar') {
+  document.querySelectorAll('.fab').forEach((f) => f.remove());
+  const b = document.createElement('button');
+  b.className = 'fab'; b.textContent = '+'; b.title = label; b.setAttribute('aria-label', label);
+  b.onclick = onclick;
+  document.body.appendChild(b);
+}
+
+/* ---------------- Telas ---------------- */
+/* Junta lembretes iguais no mesmo dia (ex.: vermífugo de 3 gatos) num só item */
+function groupReminders(list) {
+  const map = new Map();
+  for (const x of list) {
+    const key = x.when + '|' + x.r.type + '|' + reminderLabel(x) + '|' + (x.r.time || '');
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(x);
+  }
+  return [...map.values()];
+}
+function reminderList(list, showPet = true) {
+  return `<div class="list">${(showPet ? groupReminders(list) : list.map((x) => [x])).map((g) => reminderItem(g, showPet)).join('')}</div>`;
+}
+function reminderItem(g, showPet = true) {
+  const x = g[0];
+  const d = diffDays(x.when, today());
+  const badge = d < 0 ? `<span class="badge bad">Atrasado · ${relDays(x.when)}</span>`
+    : d <= 7 ? `<span class="badge warn">${relDays(x.when)}</span>` : `<span class="badge">${relDays(x.when)}</span>`;
+  const names = g.map((y) => y.pet.name).join(', ');
+  return `<div class="item" ${g.length === 1 ? `data-rec="${x.r.id}"` : ''}>
+    ${icoHTML(x.r)}
+    <div class="body"><div class="t">${esc(reminderLabel(x))}</div>
+      <div class="s">${showPet ? `<b>${esc(names)}</b> · ` : ''}${fmtD(x.when)}${x.r.time ? ' às ' + esc(x.r.time) : ''}</div></div>
+    <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-done="${g.map((y) => y.r.id).join(',')}">✓ Feito</button></div></div>
+  </div>`;
+}
+function bindItems(root = view) {
+  root.querySelectorAll('[data-done]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); markDone(b.dataset.done); }));
+  root.querySelectorAll('[data-rec]').forEach((el) => (el.onclick = () => openRecordForm(state.records.find((r) => r.id === el.dataset.rec))));
+  root.querySelectorAll('[data-file]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openFile(b.dataset.file); }));
+}
+
+function renderHome() {
+  setChrome('Meus Pets');
+  const rem = reminders();
+  const soon = rem.filter((x) => x.when >= today() && diffDays(x.when, today()) <= 14);
+  let html = '';
+  if (!state.pets.length) {
+    html = `<div class="empty"><div class="big">🐾</div><h2>Bem-vindo!</h2>
+      <p>Cadastre seu primeiro pet para começar a registrar vacinas, peso, remédios, gastos e muito mais.</p>
+      <div class="row" style="justify-content:center"><button class="btn primary" id="addPet">+ Cadastrar pet</button>
+      <label class="btn">⬆️ Importar backup<input type="file" id="impHome" accept=".json,application/json" hidden></label></div></div>`;
+  } else {
+    let petsHTML = `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2><div class="grid pets">` + state.pets.map((p) => {
+      const w = recsOf(p.id, 'peso')[0];
+      return `<button class="card pet-card ${petColor(p)}" data-pet="${p.id}">${avatarHTML(p)}
+        <div><div class="name">${esc(p.name)}</div>
+        <div class="muted small">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div>
+        ${w ? `<div class="muted small">${String(w.kg).replace('.', ',')} kg</div>` : ''}</div></button>`;
+    }).join('') + `</div>`;
+    const late = rem.filter((x) => x.when < today());
+    if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
+    html += `<h2>Próximos 14 dias</h2>`;
+    html += soon.length ? reminderList(soon)
+      : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
+    html += petsHTML;
+    const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
+    if (meds.length) {
+      html += `<h2>Medicamentos em uso</h2><div class="list">` + meds.map((r) => `<div class="item" data-rec="${r.id}">
+        ${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
+        <div class="s">${esc(petById(r.petId).name)}${r.freq ? ' · ' + esc(r.freq) : ''} · ${esc(medStatus(r).label)}</div></div></div>`).join('') + `</div>`;
+    }
+  }
+  view.innerHTML = html;
+  view.querySelectorAll('[data-pet]').forEach((b) => (b.onclick = () => go('pet/' + b.dataset.pet)));
+  const ap = $('#addPet'); if (ap) ap.onclick = () => openPetForm();
+  const ih = $('#impHome'); if (ih) ih.onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+  bindItems();
+  fab(() => openPetForm(), 'Cadastrar pet');
+}
+
+const PET_TABS = [['resumo', 'Resumo'], ['peso', '⚖️ Peso'], ['vacina', '💉 Vacinas'], ['remedio', '💊 Medicamentos'], ['alimentacao', '🥣 Alimentação'],
+  ['saude', '🩺 Saúde'], ['cuidado', '🛁 Cuidados'], ['evento', '📅 Compromissos'], ['despesa', '💰 Gastos'], ['documento', '📁 Documentos']];
+
+function renderPet(id, tab) {
+  const p = petById(id);
+  setChrome(p.name, 'home');
+  let html = `<div class="pet-head">${avatarHTML(p, 'lg')}<div class="info"><h2>${esc(p.name)}</h2>
+    <div class="muted">${esc([p.species, p.breed, p.sex].filter(Boolean).join(' · '))}</div>
+    ${p.birth ? `<div class="muted small">${esc(age(p.birth))} · nasceu em ${fmtD(p.birth)}</div>` : ''}</div>
+    <button class="btn sm" id="editPet">Editar</button></div>`;
+  html += `<div class="tabs">${PET_TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`;
+  html += `<div id="tabBody"></div>`;
+  view.innerHTML = html;
+  $('#editPet').onclick = () => openPetForm(p);
+  view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => history.replaceState(null, '', `#pet/${id}/${b.dataset.tab}`) || renderPet(id, b.dataset.tab)));
+  const body = $('#tabBody');
+  view.querySelector('.tabs .active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+
+  if (tab === 'resumo') {
+    body.innerHTML = petSummary(p);
+    body.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => openRecordForm({ type: b.dataset.add, petId: id })));
+    bindItems(body);
+    fab(() => quickAdd(id), 'Novo registro');
+    return;
+  }
+  const list = recsOf(id, tab);
+  let top = '';
+  if (tab === 'peso') top = weightChart(list);
+  if (tab === 'despesa') {
+    const all = state.records.filter((r) => r.petId === id && Number(r.cost) > 0);
+    const y = String(new Date().getFullYear());
+    top = `<div class="stats"><div class="stat"><div class="v">${money(all.filter((r) => (r.date || '').startsWith(y)).reduce((s, r) => s + Number(r.cost), 0))}</div><div class="l">Gasto em ${y}</div></div>
+      <div class="stat"><div class="v">${money(all.reduce((s, r) => s + Number(r.cost), 0))}</div><div class="l">Total registrado</div></div></div>
+      <p class="muted small">Aqui aparecem só os gastos avulsos. Custos lançados em vacinas, consultas, remédios etc. também entram no total e na aba Gastos.</p>`;
+  }
+  body.innerHTML = top + (list.length ? `<div class="list">${list.map(recordItem).join('')}</div>`
+    : `<div class="empty"><div class="big">${TYPES[tab].icon}</div><p>Nenhum registro de ${TYPES[tab].plural.toLowerCase()} ainda.</p></div>`);
+  bindItems(body);
+  fab(() => openRecordForm({ type: tab, petId: id }), 'Adicionar ' + TYPES[tab].label);
+}
+
+function recordItem(r) {
+  const T = TYPES[r.type];
+  const sub = [];
+  if (r.type === 'remedio') sub.push(r.freq, medStatus(r).label);
+  else if (r.type === 'alimentacao') sub.push(r.kind, r.amount, 'desde ' + fmtD(r.date));
+  else sub.push(fmtD(r.date) + (r.time ? ' às ' + r.time : ''));
+  if (r.nextDate && r.type !== 'evento') sub.push((r.done ? '✓ ' : 'Próx.: ') + fmtD(r.nextDate));
+  if (r.vet) sub.push(r.vet);
+  if (r.type === 'despesa') sub.push(r.category);
+  const right = Number(r.cost) > 0 ? money(r.cost) : '';
+  return `<div class="item ${r.done ? 'done' : ''}" data-rec="${r.id}">${icoHTML(r)}
+    <div class="body"><div class="t">${esc(T.title(r))}</div><div class="s">${esc(sub.filter(Boolean).join(' · '))}</div>
+    ${r.notes ? `<div class="s">${esc(r.notes)}</div>` : ''}</div>
+    <div class="right">${right}${r.fileId ? `<div><button class="btn sm" data-file="${r.fileId}">Abrir</button></div>` : ''}</div></div>`;
+}
+
+function petSummary(p) {
+  const w = recsOf(p.id, 'peso');
+  const food = recsOf(p.id, 'alimentacao')[0];
+  const meds = recsOf(p.id, 'remedio').filter((r) => medStatus(r).active);
+  const cond = recsOf(p.id, 'saude').filter((r) => r.kind === 'Doença' || r.kind === 'Alergia');
+  const rem = reminders().filter((x) => x.pet.id === p.id).slice(0, 6);
+  const lastVac = recsOf(p.id, 'vacina')[0];
+  const y = String(new Date().getFullYear());
+  const spent = state.records.filter((r) => r.petId === p.id && (r.date || '').startsWith(y)).reduce((s, r) => s + (Number(r.cost) || 0), 0);
+  let wDelta = '';
+  if (w.length > 1) { const d = w[0].kg - w[1].kg; wDelta = `${d >= 0 ? '+' : ''}${d.toFixed(2).replace('.', ',')} kg`; }
+  let h = `<div class="stats">
+    <div class="stat"><div class="v">${w[0] ? String(w[0].kg).replace('.', ',') + ' kg' : '—'}</div><div class="l">Peso${wDelta ? ' · ' + wDelta : ''}</div></div>
+    <div class="stat"><div class="v">${lastVac ? fmtD(lastVac.date) : '—'}</div><div class="l">Última vacina${lastVac ? ' · ' + esc(lastVac.name) : ''}</div></div>
+    <div class="stat"><div class="v">${money(spent)}</div><div class="l">Gastos em ${y}</div></div></div>`;
+
+  h += `<h2>Lembretes</h2>` + (rem.length ? reminderList(rem, false) : `<p class="muted">Nenhum lembrete pendente.</p>`);
+  if (meds.length) h += `<h2>Medicamentos em uso</h2><div class="list">${meds.map(recordItem).join('')}</div>`;
+  if (cond.length) h += `<h2>Doenças e alergias</h2><div class="list">${cond.map(recordItem).join('')}</div>`;
+  if (food) h += `<h2>Alimentação atual</h2><div class="list">${recordItem(food)}</div>`;
+
+  const facts = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Pelagem / cor', p.color], ['Castrado(a)', p.neutered ? 'Sim' : (p.neutered === false ? 'Não' : '')],
+    ['Microchip', p.chip], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
+  if (facts.length) h += `<h2>Ficha</h2><div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`;
+
+  h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
+  return h;
+}
+
+function weightChart(list) {
+  const pts = list.filter((r) => r.kg != null && r.date).slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (pts.length < 2) return pts.length ? '' : '';
+  const W = 600, H = 220, L = 44, R = 14, T = 14, B = 30;
+  const xs = pts.map((p) => parseD(p.date).getTime()), ys = pts.map((p) => Number(p.kg));
+  let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x0 === x1) x1 = x0 + 1;
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); const padY = Math.max((y1 - y0) * 0.15, 0.2); y0 -= padY; y1 += padY;
+  const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
+  let grid = '';
+  for (let i = 0; i <= 3; i++) {
+    const v = y0 + ((y1 - y0) * i) / 3;
+    grid += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lbl" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(1).replace('.', ',')}</text>`;
+  }
+  const first = pts[0], last = pts[pts.length - 1];
+  return `<div class="card"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso">${grid}
+    <path class="line" d="${path}"/>${pts.map((p, i) => `<circle class="dot" cx="${X(xs[i])}" cy="${Y(ys[i])}" r="4"><title>${fmtD(p.date)}: ${p.kg} kg</title></circle>`).join('')}
+    <text class="lbl" x="${L}" y="${H - 8}">${fmtD(first.date)}</text><text class="lbl" x="${W - R}" y="${H - 8}" text-anchor="end">${fmtD(last.date)}</text></svg></div>`;
+}
+
+function renderAgenda() {
+  setChrome('Agenda');
+  const rem = reminders();
+  const late = rem.filter((x) => x.when < today());
+  const next = rem.filter((x) => x.when >= today());
+  let h = `<div class="row"><button class="btn sm" id="ics">📲 Enviar lembretes para o calendário do celular</button>
+    <button class="btn sm" id="notif">🔔 Ativar avisos</button></div>`;
+  if (late.length) h += `<h2>Atrasados <span class="badge bad">${late.length}</span></h2>${reminderList(late)}`;
+  h += `<h2>Próximos</h2>` + (next.length ? reminderList(next)
+    : `<div class="empty"><div class="big">📅</div><p>Sem compromissos. Ao registrar vacinas, cuidados ou consultas, preencha a "próxima data" para criar lembretes.</p></div>`);
+  view.innerHTML = h;
+  bindItems();
+  $('#ics').onclick = exportICS;
+  $('#notif').onclick = enableNotifications;
+  if (state.pets.length) fab(() => pickPet((pid) => openRecordForm({ type: 'evento', petId: pid })), 'Novo compromisso');
+}
+
+let gastosFilter = { period: 'ano', pet: '' };
+function renderGastos() {
+  setChrome('Gastos');
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, y = String(now.getFullYear());
+  const inPeriod = (d) => gastosFilter.period === 'mes' ? (d || '').startsWith(ym) : gastosFilter.period === 'ano' ? (d || '').startsWith(y) : true;
+  const recs = state.records.filter((r) => Number(r.cost) > 0 && petById(r.petId) && inPeriod(r.date) && (!gastosFilter.pet || r.petId === gastosFilter.pet))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const total = recs.reduce((s, r) => s + Number(r.cost), 0);
+  const byCat = {}; recs.forEach((r) => { const c = finCategory(r); byCat[c] = (byCat[c] || 0) + Number(r.cost); });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const max = cats[0]?.[1] || 1;
+  const byMonth = {}; recs.forEach((r) => { const m = r.date.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + Number(r.cost); });
+  const months = Object.keys(byMonth).length || 1;
+
+  let h = `<div class="chips">${[['mes', 'Este mês'], ['ano', 'Este ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${gastosFilter.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
+    <span style="width:8px"></span>
+    <button class="chip ${!gastosFilter.pet ? 'active' : ''}" data-gpet="">Todos</button>
+    ${state.pets.map((p) => `<button class="chip ${gastosFilter.pet === p.id ? 'active' : ''}" data-gpet="${p.id}">${petIcon(p)} ${esc(p.name)}</button>`).join('')}</div>`;
+  h += `<div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${money(total)}</div><div class="l">Total</div></div>
+    <div class="stat"><div class="v">${money(total / months)}</div><div class="l">Média por mês com gasto</div></div>
+    <div class="stat"><div class="v">${recs.length}</div><div class="l">Lançamentos</div></div></div>`;
+  if (cats.length) h += `<h2>Por categoria</h2><div class="card">${cats.map(([c, v]) => `<div class="bar-row"><span>${esc(c)}</span><div><div class="bar" style="width:${(v / max) * 100}%"></div></div><span style="text-align:right">${money(v)}</span></div>`).join('')}</div>`;
+  h += `<h2>Lançamentos</h2>` + (recs.length ? `<div class="list">${recs.map((r) => {
+    const p = petById(r.petId);
+    return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
+      <div class="s">${esc(p.name)} · ${esc(finCategory(r))} · ${fmtD(r.date)}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`;
+  }).join('')}</div>` : `<p class="muted">Nenhum gasto no período.</p>`);
+  h += `<div class="row" style="margin-top:14px"><button class="btn sm" id="csv">⬇️ Exportar planilha (CSV)</button></div>`;
+  view.innerHTML = h;
+  view.querySelectorAll('[data-per]').forEach((b) => (b.onclick = () => { gastosFilter.period = b.dataset.per; renderGastos(); }));
+  view.querySelectorAll('[data-gpet]').forEach((b) => (b.onclick = () => { gastosFilter.pet = b.dataset.gpet; renderGastos(); }));
+  $('#csv').onclick = () => exportCSV(recs);
+  bindItems();
+  if (state.pets.length) fab(() => pickPet((pid) => openRecordForm({ type: 'despesa', petId: pid })), 'Novo gasto');
+}
+
+function renderConfig() {
+  setChrome('Ajustes');
+  const theme = state.settings.theme || 'auto';
+  view.innerHTML = `
+  <h2>Backup dos dados</h2>
+  <div class="card stack">
+    <p class="small muted" style="margin:0">Seus dados ficam guardados só neste aparelho, sem conta e sem custo. Faça um backup de vez em quando
+      (salve o arquivo no Google Drive, por exemplo). Para usar no celular e no computador, exporte num e importe no outro.</p>
+    ${state.settings.lastBackup ? `<p class="small" style="margin:0">Último backup: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}</p>` : '<p class="small" style="margin:0"><span class="badge warn">Nenhum backup feito ainda</span></p>'}
+    <div class="row"><button class="btn primary" id="exp">⬇️ Exportar backup</button>
+    <label class="btn">⬆️ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+  </div>
+  <h2>Avisos</h2>
+  <div class="card stack"><p class="small muted" style="margin:0">O app avisa dos lembretes do dia quando é aberto. Para receber alarmes mesmo com o app fechado,
+    use "Enviar lembretes para o calendário" na Agenda: eles vão para o calendário do seu celular (Google Agenda / Apple Calendário).</p>
+    <div class="row"><button class="btn" id="notif">🔔 Ativar avisos</button><button class="btn" id="ics">📲 Enviar ao calendário</button></div></div>
+  <h2>Aparência</h2>
+  <div class="chips">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="chip ${theme === k ? 'active' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
+  <h2>Instalar no celular ou computador</h2>
+  <div class="card small"><p style="margin-top:0"><b>Android (Chrome):</b> menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".</p>
+    <p><b>iPhone (Safari):</b> botão Compartilhar → "Adicionar à Tela de Início".</p>
+    <p style="margin-bottom:0"><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p></div>
+  <h2>Zona de perigo</h2>
+  <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
+  <p class="muted small" style="margin-top:24px">Meus Pets · versão 1.0 · funciona offline</p>`;
+  $('#exp').onclick = exportBackup;
+  $('#imp').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+  $('#notif').onclick = enableNotifications;
+  $('#ics').onclick = exportICS;
+  view.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = async () => { state.settings.theme = b.dataset.theme; applyTheme(); await save(); renderConfig(); }));
+  $('#wipe').onclick = async () => {
+    if (!confirm('Apagar TODOS os pets e registros deste aparelho? Isso não pode ser desfeito.')) return;
+    state = { pets: [], records: [], settings: {} };
+    for (const k of await fileKeys()) await fileDel(k);
+    await save(); toast('Dados apagados'); go('home');
+  };
+}
+function applyTheme() {
+  const t = state.settings.theme;
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+}
+
+/* ---------------- Formulários ---------------- */
+const modal = $('#modal');
+function openModal({ title, body, onSave, onDelete, saveLabel = 'Salvar', onOpen }) {
+  $('#modalTitle').textContent = title;
+  $('#modalBody').innerHTML = body;
+  $('#modalSave').textContent = saveLabel;
+  $('#modalSave').hidden = !onSave;
+  $('#modalDelete').hidden = !onDelete;
+  $('#modalDelete').onclick = async () => { if (confirm('Excluir este item?')) { await onDelete(); modal.close(); } };
+  $('#modalCancel').onclick = () => modal.close();
+  $('#modalForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!onSave) return modal.close();
+    const ok = await onSave(new FormData($('#modalForm')));
+    if (ok !== false) modal.close();
+  };
+  modal.showModal();
+  onOpen && onOpen();
+}
+
+function fieldHTML(f, val) {
+  const id = 'f_' + f.k, req = f.req ? 'required' : '';
+  const v = val ?? (f.def ? f.def() : '');
+  let input;
+  if (f.t === 'textarea') input = `<textarea id="${id}" name="${f.k}" ${req}>${esc(v)}</textarea>`;
+  else if (f.t === 'select') input = `<select id="${id}" name="${f.k}" ${req}>${f.req ? '' : '<option value=""></option>'}${f.opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (f.t === 'file') input = `<input id="${id}" name="${f.k}" type="file" accept="image/*,application/pdf">${val ? '<span class="small muted">Já existe um arquivo. Escolha outro só se quiser substituir.</span>' : ''}`;
+  else {
+    const type = f.t === 'money' || f.t === 'number' ? 'text' : f.t;
+    const mode = f.t === 'money' || f.t === 'number' ? 'inputmode="decimal"' : '';
+    const shown = (f.t === 'money' || f.t === 'number') && v !== '' && v != null ? String(v).replace('.', ',') : v;
+    input = `<input id="${id}" name="${f.k}" type="${type}" ${mode} value="${esc(shown)}" ${req} ${f.ph ? `placeholder="${esc(f.ph)}"` : ''} ${f.list ? `list="${id}_l"` : ''}>`
+      + (f.list ? `<datalist id="${id}_l">${f.list.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>` : '');
+  }
+  return `<div class="field"><label for="${id}">${esc(f.label)}</label>${input}</div>`;
+}
+function fieldsHTML(fields, rec) {
+  let out = '', buf = [];
+  const flush = () => { if (buf.length) { out += buf.length === 2 ? `<div class="field-row">${buf.join('')}</div>` : buf.join(''); buf = []; } };
+  for (const f of fields) {
+    const h = fieldHTML(f, f.t === 'file' ? rec.fileId : rec[f.k]);
+    if (f.half) { buf.push(h); if (buf.length === 2) flush(); } else { flush(); out += h; }
+  }
+  flush();
+  return out;
+}
+
+function openPetForm(pet) {
+  const p = pet || {};
+  const body = `
+    <div class="row" style="margin-bottom:12px">${avatarHTML(p, 'lg')}<label class="btn sm">📷 Foto<input type="file" name="photo" accept="image/*" hidden id="petPhoto"></label></div>
+    ${fieldHTML({ k: 'name', label: 'Nome', t: 'text', req: true }, p.name)}
+    <div class="field-row">${fieldHTML({ k: 'species', label: 'Espécie', t: 'select', opts: Object.keys(SPECIES), req: true }, p.species)}
+    ${fieldHTML({ k: 'breed', label: 'Raça', t: 'text', ph: 'ex: SRD, Shih Tzu' }, p.breed)}</div>
+    <div class="field-row">${fieldHTML({ k: 'sex', label: 'Sexo', t: 'select', opts: ['Macho', 'Fêmea'] }, p.sex)}
+    ${fieldHTML({ k: 'birth', label: 'Nascimento (aprox. se não souber)', t: 'date' }, p.birth)}</div>
+    <label class="check"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label>
+    <div class="field-row">${fieldHTML({ k: 'color', label: 'Pelagem / cor', t: 'text' }, p.color)}
+    ${fieldHTML({ k: 'chip', label: 'Microchip', t: 'text' }, p.chip)}</div>
+    <div class="field-row">${fieldHTML({ k: 'vet', label: 'Veterinário', t: 'text' }, p.vet)}
+    ${fieldHTML({ k: 'vetPhone', label: 'Telefone do vet', t: 'tel' }, p.vetPhone)}</div>
+    ${fieldHTML({ k: 'notes', label: 'Observações (temperamento, cuidados especiais…)', t: 'textarea' }, p.notes)}`;
+  let photo = p.photo;
+  openModal({
+    title: pet ? 'Editar pet' : 'Novo pet', body,
+    onOpen: () => {
+      $('#petPhoto').onchange = async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        photo = await resizeImage(f, 400, 0.82);
+        $('#modalBody .avatar').innerHTML = `<img src="${photo}" alt="">`;
+      };
+    },
+    onSave: async (fd) => {
+      const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'color', 'chip', 'vet', 'vetPhone', 'notes'].map((k) => [k, (fd.get(k) || '').trim()]));
+      data.neutered = fd.get('neutered') === 'on';
+      data.photo = photo;
+      if (pet) Object.assign(pet, data);
+      else { data.id = uid(); data.created = Date.now(); state.pets.push(data); }
+      await save(); toast('Pet salvo'); pet ? render() : go('pet/' + data.id);
+    },
+    onDelete: pet ? async () => {
+      if (!confirm(`Excluir ${pet.name} e todos os registros dele(a)?`)) return;
+      for (const r of state.records.filter((r) => r.petId === pet.id)) if (r.fileId) await fileDel(r.fileId);
+      state.records = state.records.filter((r) => r.petId !== pet.id);
+      state.pets = state.pets.filter((x) => x.id !== pet.id);
+      await save(); toast('Pet excluído'); go('home');
+    } : null,
+  });
+}
+
+function openRecordForm(rec) {
+  const T = TYPES[rec.type];
+  const isNew = !rec.id;
+  const pet = petById(rec.petId);
+  let body = '';
+  const multi = isNew && state.pets.length > 1;
+  if (multi) {
+    body += `<div class="field"><label>Para quais pets? (pode marcar vários)</label><div class="chips" style="flex-wrap:wrap">
+      ${state.pets.map((p) => { const on = (rec.petIds || [rec.petId]).includes(p.id); return `<label class="chip ${on ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${on ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`; }).join('')}
+      <button type="button" class="chip" id="allPets">Todos</button></div></div>`;
+  }
+  body += fieldsHTML(T.fields, rec);
+  if (!isNew && rec.nextDate && rec.type !== 'evento') body += `<label class="check"><input type="checkbox" name="done" ${rec.done ? 'checked' : ''}> Lembrete concluído</label>`;
+  openModal({
+    title: `${T.icon} ${isNew ? 'Novo registro' : 'Editar'}: ${T.label}${pet && !multi ? ' · ' + pet.name : ''}`,
+    body,
+    onOpen: () => {
+      if (isNew) autoNext(rec);
+      if (!multi) return;
+      const boxes = [...document.querySelectorAll('#modalBody input[name="pets"]')];
+      const sync = () => boxes.forEach((b) => b.parentElement.classList.toggle('active', b.checked));
+      boxes.forEach((b) => (b.onchange = sync));
+      $('#allPets').onclick = () => { const all = !boxes.every((b) => b.checked); boxes.forEach((b) => (b.checked = all)); sync(); };
+    },
+    onSave: async (fd) => {
+      const petIds = multi ? fd.getAll('pets') : [rec.petId];
+      if (!petIds.length) { toast('Marque pelo menos um pet'); return false; }
+      const data = {};
+      for (const f of T.fields) {
+        if (f.t === 'file') continue;
+        let v = (fd.get(f.k) ?? '').toString().trim();
+        if (f.t === 'money' || f.t === 'number') { v = num(v); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
+        data[f.k] = v === '' ? null : v;
+      }
+      if (!isNew && rec.nextDate !== undefined) data.done = fd.get('done') === 'on';
+      if (data.nextDate && data.date && data.nextDate < data.date) { toast('A próxima data é antes da data do registro'); return false; }
+      const file = T.fields.some((f) => f.t === 'file') ? fd.get('file') : null;
+      if (file && file.size) {
+        const blob = file.type.startsWith('image/') ? await resizeImageBlob(file, 1800, 0.85) : file;
+        const fileId = rec.fileId || uid();
+        await fileSet(fileId, { blob, name: file.name, type: blob.type || file.type });
+        data.fileId = fileId;
+      } else if (rec.type === 'documento' && !rec.fileId && isNew) {
+        // documento sem arquivo é permitido (ex.: anotação), segue normal
+      }
+      if (isNew) {
+        for (const [i, pid] of petIds.entries()) {
+          const r = Object.assign({ type: rec.type, created: Date.now() }, rec, data, { id: uid(), petId: pid });
+          delete r.petIds;
+          // um arquivo pertence a um registro só: nos demais pets, guardamos uma cópia
+          if (r.fileId && i > 0) { const f = await fileGet(r.fileId); r.fileId = uid(); if (f) await fileSet(r.fileId, f); }
+          state.records.push(r);
+        }
+      } else Object.assign(rec, data);
+      await save(); toast(petIds.length > 1 ? `Salvo para ${petIds.length} pets` : 'Salvo'); render();
+    },
+    onDelete: isNew ? null : async () => {
+      if (rec.fileId) await fileDel(rec.fileId);
+      state.records = state.records.filter((r) => r.id !== rec.id);
+      await save(); toast('Excluído'); render();
+    },
+  });
+}
+
+/* Sugere a próxima data conforme o tipo (o usuário pode mudar). Só preenche enquanto ele não editar o campo. */
+const NEXT_DAYS = { Vermífugo: 90, 'Antipulgas / carrapatos': 30, Banho: 15, Tosa: 45, Unhas: 30 };
+function autoNext(rec) {
+  const next = $('#f_nextDate'), date = $('#f_date'), kind = $('#f_kind');
+  if (!next || !date) return;
+  let touched = !!next.value;
+  next.addEventListener('input', () => (touched = true));
+  const upd = () => {
+    if (touched || !date.value) return;
+    const n = rec.type === 'vacina' ? 365 : NEXT_DAYS[kind?.value];
+    next.value = n ? addDays(date.value, n) : '';
+  };
+  date.addEventListener('change', upd);
+  kind?.addEventListener('change', upd);
+  upd();
+}
+
+function quickAdd(petId) {
+  openModal({
+    title: 'O que você quer registrar?',
+    body: `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TYPES).map(([k, T]) => `<button type="button" class="btn" data-q="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`,
+    onOpen: () => document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { modal.close(); openRecordForm({ type: b.dataset.q, petId }); })),
+  });
+}
+function pickPet(cb) {
+  if (state.pets.length === 1) return cb(state.pets[0].id);
+  openModal({
+    title: 'Para qual pet?',
+    body: `<div class="list">${state.pets.map((p) => `<button type="button" class="card pet-card" data-pp="${p.id}">${avatarHTML(p)}<div class="name">${esc(p.name)}</div></button>`).join('')}</div>`,
+    onOpen: () => document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { modal.close(); cb(b.dataset.pp); })),
+  });
+}
+
+/* "Feito": conclui o lembrete e já cria o próximo registro com o mesmo intervalo */
+async function markDone(ids) {
+  const recs = ids.split(',').map((id) => state.records.find((x) => x.id === id)).filter(Boolean);
+  const r = recs[0];
+  if (!r) return;
+  recs.forEach((x) => (x.done = true));
+  if (r.type === 'evento') { await save(); toast('Compromisso concluído'); return render(); }
+  const interval = r.nextDate && r.date ? diffDays(r.nextDate, r.date) : 0;
+  const copy = { type: r.type, petId: r.petId, date: today(), petIds: recs.map((x) => x.petId) };
+  ['name', 'kind', 'vet', 'lote'].forEach((k) => r[k] && (copy[k] = r[k]));
+  if (interval > 0) copy.nextDate = addDays(today(), interval);
+  await save();
+  render();
+  openRecordForm(copy);
+  toast('Lembrete concluído. Confira o novo registro.');
+}
+
+/* ---------------- Imagens e arquivos ---------------- */
+function loadImg(file) {
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+}
+async function drawResized(file, max) {
+  const img = await loadImg(file);
+  const s = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(img.src);
+  return c;
+}
+async function resizeImage(file, max, q) { return (await drawResized(file, max)).toDataURL('image/jpeg', q); }
+async function resizeImageBlob(file, max, q) {
+  try { const c = await drawResized(file, max); return await new Promise((r) => c.toBlob(r, 'image/jpeg', q)); } catch { return file; }
+}
+async function openFile(fileId) {
+  const f = await fileGet(fileId);
+  if (!f) return toast('Arquivo não encontrado');
+  const url = URL.createObjectURL(f.blob);
+  const isImg = (f.type || '').startsWith('image/');
+  openModal({
+    title: f.name || 'Documento',
+    body: isImg ? `<img src="${url}" style="width:100%;border-radius:10px" alt="">` : `<p>Arquivo ${esc(f.type || '')}.</p>`,
+    saveLabel: 'Fechar',
+    onSave: () => {},
+    onOpen: () => {
+      const a = document.createElement('a');
+      a.href = url; a.download = f.name || 'documento'; a.className = 'btn'; a.textContent = isImg ? '⬇️ Baixar' : '📄 Abrir / baixar';
+      if (!isImg) a.target = '_blank';
+      $('#modalBody').appendChild(a);
+    },
+  });
+}
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const blobToDataURL = (b) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+const dataURLToBlob = async (u) => (await fetch(u)).blob();
+
+/* ---------------- Backup ---------------- */
+async function exportBackup() {
+  const files = {};
+  for (const k of await fileKeys()) { const f = await fileGet(k); files[k] = { name: f.name, type: f.type, data: await blobToDataURL(f.blob) }; }
+  const payload = { app: 'meus-pets', version: 1, exported: new Date().toISOString(), state, files };
+  download(`meus-pets-backup-${today()}.json`, new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+  state.settings.lastBackup = Date.now();
+  await save();
+  toast('Backup exportado');
+  if (location.hash.startsWith('#config')) renderConfig();
+}
+async function importBackup(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'meus-pets' || !data.state) throw new Error('formato');
+    const mode = state.pets.length
+      ? (confirm('Juntar o backup com os dados atuais?\n\nOK = juntar (mantém o que já está aqui)\nCancelar = substituir tudo pelo backup') ? 'merge' : 'replace')
+      : 'replace';
+    if (mode === 'replace') {
+      for (const k of await fileKeys()) await fileDel(k);
+      state = Object.assign({ pets: [], records: [], settings: {} }, data.state);
+    } else {
+      const has = (arr, id) => arr.some((x) => x.id === id);
+      data.state.pets.forEach((p) => { if (!has(state.pets, p.id)) state.pets.push(p); });
+      data.state.records.forEach((r) => { if (!has(state.records, r.id)) state.records.push(r); });
+    }
+    for (const [k, f] of Object.entries(data.files || {})) await fileSet(k, { name: f.name, type: f.type, blob: await dataURLToBlob(f.data) });
+    await save(); applyTheme();
+    toast('Backup importado'); go('home'); render();
+  } catch (e) {
+    console.error(e);
+    toast('Não consegui ler esse arquivo de backup');
+  }
+}
+function exportCSV(recs) {
+  const rows = [['Data', 'Pet', 'Categoria', 'Descrição', 'Valor']].concat(recs.map((r) => [fmtD(r.date), petById(r.petId).name, finCategory(r), TYPES[r.type].title(r), String(r.cost).replace('.', ',')]));
+  const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  download(`gastos-pets-${today()}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+}
+
+/* ---------------- Calendário e avisos ---------------- */
+function exportICS() {
+  const rem = reminders().filter((x) => x.when >= addDays(today(), -1));
+  if (!rem.length) return toast('Nenhum lembrete futuro para enviar');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const icsEsc = (s) => String(s).replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meus Pets//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const x of rem) {
+    const d = x.when.replace(/-/g, '');
+    lines.push('BEGIN:VEVENT', `UID:${x.r.id}-${d}@meus-pets`, `DTSTAMP:${stamp}`);
+    if (x.r.time) {
+      const t = x.r.time.replace(':', '') + '00';
+      lines.push(`DTSTART:${d}T${t}`, 'DURATION:PT1H');
+    } else {
+      lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${addDays(x.when, 1).replace(/-/g, '')}`);
+    }
+    lines.push(`SUMMARY:${icsEsc(`${petIcon(x.pet)} ${x.pet.name}: ${reminderLabel(x)}`)}`);
+    if (x.r.notes || x.r.place) lines.push(`DESCRIPTION:${icsEsc([x.r.place, x.r.notes].filter(Boolean).join('\n'))}`);
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(x.pet.name + ': ' + reminderLabel(x))}`, x.r.time ? 'TRIGGER:-PT2H' : 'TRIGGER:-PT15H', 'END:VALARM');
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(x.pet.name + ': ' + reminderLabel(x))}`, 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  download(`lembretes-pets-${today()}.ics`, new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+  toast('Abra o arquivo baixado para adicionar ao calendário');
+}
+async function enableNotifications() {
+  if (!('Notification' in window)) return toast('Este navegador não suporta avisos');
+  const p = await Notification.requestPermission();
+  if (p === 'granted') { state.settings.notify = true; await save(); toast('Avisos ativados'); notifyDue(true); }
+  else toast('Permissão de avisos negada');
+}
+async function notifyDue(force) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!force && state.settings.lastNotify === today()) return;
+  const due = reminders().filter((x) => x.when <= today());
+  state.settings.lastNotify = today(); await save();
+  if (!due.length) return force && toast('Nada para hoje');
+  const body = due.slice(0, 5).map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).join('\n') + (due.length > 5 ? `\n+${due.length - 5}` : '');
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-hoje' };
+  if (reg) reg.showNotification(`🐾 ${due.length} lembrete(s) de hoje`, opts); else new Notification(`🐾 ${due.length} lembrete(s) de hoje`, opts);
+}
+
+/* ---------------- Instalação (PWA) ---------------- */
+let installEvt;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
+$('#installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').hidden = true; };
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------------- Início ---------------- */
+(async function start() {
+  try { await load(); } catch (e) { console.error(e); toast('Não foi possível abrir o armazenamento'); }
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  // Link especial ?inicial carrega os pets iniciais (só se o app estiver vazio)
+  if (new URLSearchParams(location.search).has('inicial')) {
+    if (!state.pets.length) {
+      try {
+        const data = await (await fetch('inicial.json', { cache: 'no-store' })).json();
+        state = Object.assign({ pets: [], records: [], settings: {} }, data.state);
+        await save();
+        setTimeout(() => toast(`${state.pets.length} pets carregados 🐾`), 300);
+      } catch (e) { console.error(e); }
+    }
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+  applyTheme();
+  render();
+  notifyDue(false);
+})();

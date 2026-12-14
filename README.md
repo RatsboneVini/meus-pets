@@ -1,0 +1,14 @@
+# Meus Pets 🐾
+
+App gratuito para monitorar, registrar e cuidar dos pets. Funciona no celular e no computador, pode ser instalado na tela inicial e funciona offline.
+
+- Pets: foto, nome, raça, sexo, nascimento e idade
+- Peso com histórico e gráfico
+- Vacinas, medicamentos, alimentação, saúde e cuidados (banho, antipulgas, vermífugo…)
+- Agenda com lembretes (e envio para o calendário do celular)
+- Gastos por categoria e por pet, com exportação para planilha
+- Documentos (carteirinha, receitas, exames, fotos)
+
+Os dados ficam salvos só no aparelho (sem conta, sem servidor). Use **Ajustes → Exportar backup** para guardar uma cópia ou passar de um aparelho para outro.
+
+Site estático puro (HTML, CSS e JavaScript), sem etapa de build.

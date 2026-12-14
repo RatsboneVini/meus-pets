@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meus Pets</title>
+<meta name="description" content="Monitore, registre e cuide dos seus pets.">
+<meta name="theme-color" content="#ffc8dd">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Meus Pets">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="icon-btn" id="backBtn" aria-label="Voltar" hidden>←</button>
+  <h1 id="title">Meus Pets</h1>
+  <button class="icon-btn" id="installBtn" hidden>Instalar</button>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<nav class="tabbar">
+  <button data-route="home" class="active"><span>🏠</span>Início</button>
+  <button data-route="agenda"><span>📅</span>Agenda</button>
+  <button data-route="gastos"><span>💰</span>Gastos</button>
+  <button data-route="config"><span>⚙️</span>Ajustes</button>
+</nav>
+
+<dialog id="modal">
+  <form method="dialog" id="modalForm">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="modalDelete" hidden>Excluir</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" id="modalCancel">Cancelar</button>
+      <button type="submit" class="btn primary" id="modalSave">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
