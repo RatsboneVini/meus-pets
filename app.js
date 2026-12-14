@@ -41,6 +41,7 @@ async function load() {
   if (s) state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, s);
 }
 async function save() {
+  driveSchedule();
   await kvSet('state', state);
 }
 
@@ -292,6 +293,7 @@ function renderHome() {
         <div class="muted small">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div>
         ${w ? `<div class="muted small">${String(w.kg).replace('.', ',')} kg</div>` : ''}</div></button>`;
     }).join('') + `</div>`;
+    html += driveHomeBanner();
     const late = rem.filter((x) => x.when < today());
     if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
     html += `<h2>Próximos 14 dias</h2>`;
@@ -313,6 +315,7 @@ function renderHome() {
   const ih = $('#impHome'); if (ih) ih.onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
   bindItems();
   bindStock();
+  const gb = $('#gBanner'); if (gb) gb.onclick = driveBackupNow;
   fab(() => openPetForm(), 'Cadastrar pet');
 }
 
@@ -484,11 +487,12 @@ function renderConfig() {
   setChrome('Ajustes');
   const theme = state.settings.theme || 'auto';
   view.innerHTML = `
-  <h2>Backup dos dados</h2>
+  ${driveSectionHTML()}
+  <h2>Backup em arquivo</h2>
   <div class="card stack">
     <p class="small muted" style="margin:0">Seus dados ficam guardados só neste aparelho, sem conta e sem custo. Faça um backup de vez em quando
       (salve o arquivo no Google Drive, por exemplo). Para usar no celular e no computador, exporte num e importe no outro.</p>
-    ${state.settings.lastBackup ? `<p class="small" style="margin:0">Último backup: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}</p>` : '<p class="small" style="margin:0"><span class="badge warn">Nenhum backup feito ainda</span></p>'}
+    ${state.settings.drive?.enabled ? '' : state.settings.lastBackup ? `<p class="small" style="margin:0">Último backup: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}</p>` : '<p class="small" style="margin:0"><span class="badge warn">Nenhum backup feito ainda</span></p>'}
     <div class="row"><button class="btn primary" id="exp">⬇️ Exportar backup</button>
     <label class="btn">⬆️ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
   </div>
@@ -505,6 +509,7 @@ function renderConfig() {
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
   <p class="muted small" style="margin-top:24px">Meus Pets · versão 1.0 · funciona offline</p>`;
+  bindDriveSection();
   $('#exp').onclick = exportBackup;
   $('#imp').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
   $('#notif').onclick = enableNotifications;
@@ -926,10 +931,13 @@ const blobToDataURL = (b) => new Promise((r) => { const fr = new FileReader(); f
 const dataURLToBlob = async (u) => (await fetch(u)).blob();
 
 /* ---------------- Backup ---------------- */
-async function exportBackup() {
+async function backupPayload() {
   const files = {};
   for (const k of await fileKeys()) { const f = await fileGet(k); files[k] = { name: f.name, type: f.type, data: await blobToDataURL(f.blob) }; }
-  const payload = { app: 'meus-pets', version: 1, exported: new Date().toISOString(), state, files };
+  return { app: 'meus-pets', version: 1, exported: new Date().toISOString(), state, files };
+}
+async function exportBackup() {
+  const payload = await backupPayload();
   download(`meus-pets-backup-${today()}.json`, new Blob([JSON.stringify(payload)], { type: 'application/json' }));
   state.settings.lastBackup = Date.now();
   await save();
@@ -937,15 +945,20 @@ async function exportBackup() {
   if (location.hash.startsWith('#config')) renderConfig();
 }
 async function importBackup(file) {
-  try {
-    const data = JSON.parse(await file.text());
+  try { await importData(JSON.parse(await file.text())); }
+  catch (e) { console.error(e); toast('Não consegui ler esse arquivo de backup'); }
+}
+async function importData(data) {
+  {
     if (data.app !== 'meus-pets' || !data.state) throw new Error('formato');
     const mode = state.pets.length
       ? (confirm('Juntar o backup com os dados atuais?\n\nOK = juntar (mantém o que já está aqui)\nCancelar = substituir tudo pelo backup') ? 'merge' : 'replace')
       : 'replace';
     if (mode === 'replace') {
       for (const k of await fileKeys()) await fileDel(k);
+      const drive = state.settings.drive;
       state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, data.state);
+      if (drive) state.settings.drive = drive;
     } else {
       const has = (arr, id) => arr.some((x) => x.id === id);
       data.state.pets.forEach((p) => { if (!has(state.pets, p.id)) state.pets.push(p); });
@@ -955,15 +968,180 @@ async function importBackup(file) {
     for (const [k, f] of Object.entries(data.files || {})) await fileSet(k, { name: f.name, type: f.type, blob: await dataURLToBlob(f.data) });
     await save(); applyTheme();
     toast('Backup importado'); go('home'); render();
-  } catch (e) {
-    console.error(e);
-    toast('Não consegui ler esse arquivo de backup');
   }
 }
 function exportCSV(recs) {
   const rows = [['Data', 'Pet', 'Categoria', 'Descrição', 'Valor']].concat(recs.map((r) => [fmtD(r.date), petById(r.petId).name, finCategory(r), TYPES[r.type].title(r), String(r.cost).replace('.', ',')]));
   const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   download(`gastos-pets-${today()}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+}
+
+/* ---------------- Backup automático no Google Drive ----------------
+   Usa a conta Google que a pessoa escolher ao conectar (pode ser qualquer uma).
+   O app só enxerga os arquivos que ele mesmo criou no Drive (permissão drive.file). */
+const GOOGLE_CLIENT_ID = '';
+const DRIVE_FILE = 'meus-pets-backup.json';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid email';
+let gToken = null, gExpiry = 0, gisLoading = null, driveTimer = null, driveBusy = false;
+const driveCfg = () => state.settings.drive || (state.settings.drive = {});
+const driveClientId = () => (state.settings.drive && state.settings.drive.clientId) || GOOGLE_CLIENT_ID;
+const tokenOk = () => gToken && Date.now() < gExpiry - 60000;
+
+function loadGIS() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  return gisLoading || (gisLoading = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = res; sc.onerror = () => { gisLoading = null; rej(new Error('sem internet')); };
+    document.head.appendChild(sc);
+  }));
+}
+/* Precisa ser chamado a partir de um toque do usuário (abre a janelinha do Google). */
+async function driveAuth(chooseAccount = false) {
+  if (tokenOk() && !chooseAccount) return gToken;
+  if (!driveClientId()) throw new Error('falta a chave do Google (Client ID) em Ajustes');
+  await loadGIS();
+  return new Promise((resolve, reject) => {
+    const tc = google.accounts.oauth2.initTokenClient({
+      client_id: driveClientId(), scope: DRIVE_SCOPE,
+      callback: (r) => {
+        if (r.error) return reject(new Error(r.error_description || r.error));
+        gToken = r.access_token; gExpiry = Date.now() + (Number(r.expires_in) || 3600) * 1000; resolve(gToken);
+      },
+      error_callback: (e) => reject(new Error(e?.type === 'popup_closed' ? 'janela fechada' : (e?.type || 'cancelado'))),
+    });
+    const cfg = driveCfg();
+    tc.requestAccessToken(chooseAccount ? { prompt: 'select_account' } : { prompt: '', login_hint: cfg.email || undefined });
+  });
+}
+async function gfetch(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + gToken } });
+  if (r.status === 401) { gToken = null; throw new Error('a conexão com o Google expirou, toque de novo'); }
+  if (!r.ok) { const e = new Error('Google Drive respondeu ' + r.status); e.status = r.status; throw e; }
+  return r;
+}
+async function driveFind() {
+  const q = encodeURIComponent(`name='${DRIVE_FILE}' and trashed=false`);
+  const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&spaces=drive`)).json();
+  return j.files?.[0] || null;
+}
+async function driveUpload() {
+  if (driveBusy) return;
+  driveBusy = true;
+  try {
+    const cfg = driveCfg();
+    const body = JSON.stringify(await backupPayload());
+    const boundary = 'meuspets' + uid();
+    const meta = cfg.fileId ? {} : { name: DRIVE_FILE, mimeType: 'application/json', description: 'Backup do app Meus Pets' };
+    const multipart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`
+      + `--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
+    const url = cfg.fileId
+      ? `https://www.googleapis.com/upload/drive/v3/files/${cfg.fileId}?uploadType=multipart&fields=id`
+      : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+    let r;
+    try {
+      r = await gfetch(url, { method: cfg.fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart });
+    } catch (e) {
+      if (cfg.fileId && e.status === 404) { cfg.fileId = null; driveBusy = false; return driveUpload(); } // arquivo apagado no Drive: cria de novo
+      throw e;
+    }
+    const j = await r.json();
+    if (j.id) cfg.fileId = j.id;
+    cfg.last = Date.now(); cfg.dirty = false;
+    await kvSet('state', state);
+  } finally { driveBusy = false; }
+}
+function driveSchedule() {
+  const cfg = state.settings.drive;
+  if (!cfg?.enabled) return;
+  cfg.dirty = true;
+  clearTimeout(driveTimer);
+  driveTimer = setTimeout(() => { if (tokenOk()) driveUpload().catch((e) => console.warn(e)); }, 5000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && state.settings.drive?.enabled && state.settings.drive.dirty && tokenOk()) driveUpload().catch(() => {});
+});
+async function driveConnect() {
+  try {
+    await driveAuth(true);
+    const u = await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json();
+    const cfg = driveCfg();
+    cfg.email = u.email; cfg.enabled = true;
+    const found = await driveFind();
+    if (found) {
+      cfg.fileId = found.id;
+      await kvSet('state', state);
+      if (confirm(`Já existe um backup no Drive de ${u.email} (salvo em ${new Date(found.modifiedTime).toLocaleString('pt-BR')}).\n\nQuer trazer esses dados para este aparelho?`)) {
+        return driveRestore();
+      }
+    }
+    await driveUpload();
+    toast('Drive conectado e backup feito ✓');
+    render();
+  } catch (e) { console.error(e); toast('Não foi possível conectar: ' + e.message); }
+}
+async function driveBackupNow() {
+  try { await driveAuth(); await driveUpload(); toast('Backup salvo no Google Drive ✓'); render(); }
+  catch (e) { console.error(e); toast('Falha no backup: ' + e.message); }
+}
+async function driveRestore() {
+  try {
+    await driveAuth();
+    const cfg = driveCfg();
+    const f = cfg.fileId ? { id: cfg.fileId } : await driveFind();
+    if (!f) return toast('Nenhum backup encontrado no Drive');
+    const data = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).json();
+    await importData(data);
+  } catch (e) { console.error(e); toast('Não foi possível restaurar: ' + e.message); }
+}
+async function driveDisconnect() {
+  if (!confirm('Parar o backup automático no Google Drive? O arquivo que já está no Drive continua lá.')) return;
+  try { if (gToken && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(gToken, () => {}); } catch {}
+  gToken = null;
+  const cfg = driveCfg(); cfg.enabled = false; cfg.fileId = null; cfg.email = null;
+  await kvSet('state', state); toast('Drive desconectado'); render();
+}
+function driveSectionHTML() {
+  const cfg = state.settings.drive || {};
+  const when = cfg.last ? new Date(cfg.last).toLocaleString('pt-BR') : 'nunca';
+  let h = `<h2>☁️ Backup automático no Google Drive</h2><div class="card stack">`;
+  if (!driveClientId()) {
+    h += `<p class="small muted" style="margin:0">Para ligar, cole aqui a chave gratuita do Google (Client ID). Só precisa fazer isso uma vez.</p>
+      <div class="field" style="margin:0"><input id="gcid" placeholder="123456-abc.apps.googleusercontent.com"></div>
+      <div class="row"><button class="btn primary" id="gcidSave">Salvar chave</button></div>`;
+  } else if (!cfg.enabled) {
+    h += `<p class="small muted" style="margin:0">Guarda uma cópia de tudo (pets, registros, fotos e documentos) no seu Google Drive, sozinho, sempre que você mudar algo.
+      Pode ser <b>qualquer conta Google</b>: você escolhe na hora de conectar.</p>
+      <div class="row"><button class="btn primary" id="gConnect">Conectar conta Google</button></div>`;
+  } else {
+    h += `<p class="small" style="margin:0">Conectado: <b>${esc(cfg.email || 'conta Google')}</b><br>Último backup: ${esc(when)}
+      ${cfg.dirty ? ' <span class="badge warn">alterações ainda não salvas</span>' : ' <span class="badge">em dia</span>'}</p>
+      <p class="small muted" style="margin:0">Enquanto o app estiver aberto, cada alteração vai para o Drive em alguns segundos. Por segurança o Google pede para reconfirmar a conta de vez em quando: é só tocar em "Fazer backup agora".</p>
+      <div class="row"><button class="btn primary" id="gNow">☁️ Fazer backup agora</button><button class="btn" id="gRestore">⬇️ Restaurar do Drive</button>
+      <button class="btn ghost" id="gOff">Desconectar</button></div>`;
+  }
+  return h + `</div>`;
+}
+function bindDriveSection() {
+  const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+  on('gcidSave', async () => {
+    const v = ($('#gcid').value || '').trim();
+    if (!/\.apps\.googleusercontent\.com$/.test(v)) return toast('Essa chave não parece um Client ID do Google');
+    driveCfg().clientId = v; await kvSet('state', state); toast('Chave salva'); render();
+  });
+  on('gConnect', driveConnect);
+  on('gNow', driveBackupNow);
+  on('gRestore', driveRestore);
+  on('gOff', driveDisconnect);
+}
+function driveHomeBanner() {
+  const cfg = state.settings.drive;
+  if (!cfg?.enabled || tokenOk()) return '';
+  const stale = !cfg.last || Date.now() - cfg.last > 86400000;
+  if (!cfg.dirty && !stale) return '';
+  return `<div class="item c2" style="align-items:center;margin-bottom:6px"><div class="ico">☁️</div>
+    <div class="body"><div class="t">Backup no Drive pendente</div><div class="s">Último: ${cfg.last ? new Date(cfg.last).toLocaleString('pt-BR') : 'nunca'}</div></div>
+    <button class="btn sm primary" id="gBanner">Salvar agora</button></div>`;
 }
 
 /* ---------------- Calendário e avisos ---------------- */
