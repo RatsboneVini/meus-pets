@@ -231,3 +231,20 @@ table.ct .late { color: #c0392b; font-weight: 700; }
 table.ct td:first-child, table.ct td:last-child, table.ct th { white-space: nowrap; }
 @media (max-width: 480px) { table.ct .hide-sm { display: none; } }
 @media print { #toast, .toast { display: none !important; } table.ct .hide-sm { display: table-cell !important; } }
+/* Gastos por categoria e por mês */
+.cat-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto; gap: 10px; align-items: center; width: 100%; background: none; border: 0; border-radius: 12px; padding: 7px 6px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cat-row.sel { background: var(--btn); }
+.cat-row .cn { font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-row .cv { text-align: right; display: flex; flex-direction: column; font-size: .9rem; }
+.cat-row .cv small { color: var(--muted); font-size: .72rem; }
+.bar-wrap { background: var(--line); border-radius: 6px; height: 12px; overflow: hidden; }
+.bar-wrap .bar { height: 100%; }
+.bar.near { background: linear-gradient(90deg, #ffd27f, #f5a742); }
+.bar.over { background: linear-gradient(90deg, #ff9b9b, #d9534f); }
+.mchart { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 170px; align-items: end; }
+.mcol { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.mcol .mb { width: 70%; min-height: 2px; background: linear-gradient(180deg, var(--btn), var(--p4)); border-radius: 6px 6px 2px 2px; }
+.mcol.sel .mb { background: var(--brand); }
+.mcol .mv { font-size: .6rem; color: var(--muted); margin-bottom: 2px; white-space: nowrap; }
+.mcol .ml { font-size: .68rem; color: var(--muted); margin-top: 4px; }
+.mcol.sel .ml { color: var(--brand); font-weight: 800; }

@@ -97,6 +97,25 @@ const F = {
   notes: { k: 'notes', label: 'Observações', t: 'textarea' },
 };
 
+/* Categorias de gastos */
+const EXP_CATS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Petiscos': '🍪', 'Areia': '🪣', 'Tapete higiênico': '🧻', 'Veterinário': '🩺', 'Vacinas': '💉',
+  'Exames': '🧪', 'Medicamentos': '💊', 'Antipulgas e vermífugos': '🪱', 'Banho, tosa e higiene': '🛁', 'Acessórios e brinquedos': '🧸',
+  'Plano de saúde': '📋', 'Hospedagem / passeador': '🏠', 'Outros': '📦' };
+const EXP_CAT_NAMES = Object.keys(EXP_CATS);
+const catIcon = (c) => EXP_CATS[c] || '📦';
+/* Converte as categorias antigas (antes de 16/12) para as novas, olhando a descrição */
+function legacyCat(c, name) {
+  const n = (name || '').toLowerCase();
+  if (c === 'Ração e petiscos') return /úmid|umid|sach/.test(n) ? 'Ração úmida / sachê' : /petisc|snack|biscoit/.test(n) ? 'Petiscos' : 'Ração';
+  if (c === 'Banho e higiene') return /areia/.test(n) ? 'Areia' : /tapete/.test(n) ? 'Tapete higiênico' : 'Banho, tosa e higiene';
+  return c;
+}
+function migrateCats() {
+  for (const r of state.records) if (r.type === 'despesa' && r.category && !EXP_CATS[r.category]) {
+    const c = legacyCat(r.category, r.name); r.category = EXP_CATS[c] ? c : 'Outros';
+  }
+}
+
 const TYPES = {
   peso: {
     label: 'Peso', plural: 'Peso', icon: '⚖️',
@@ -148,7 +167,7 @@ const TYPES = {
   },
   despesa: {
     label: 'Gasto', plural: 'Gastos', icon: '💰',
-    fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: ['Ração e petiscos', 'Veterinário', 'Medicamentos', 'Banho e higiene', 'Acessórios e brinquedos', 'Plano de saúde', 'Hospedagem / passeador', 'Outros'], req: true },
+    fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: EXP_CAT_NAMES, req: true },
       { k: 'name', label: 'Descrição', t: 'text' }, F.date, { ...F.cost, req: true }, F.notes],
     title: (r) => r.name || r.category,
   },
@@ -191,7 +210,15 @@ function bindScopeChips(onChange) {
   sync();
 }
 const recFiles = (r) => r.fileIds || (r.fileId ? [r.fileId] : []);
-const finCategory = (r) => (r.type === 'despesa' ? r.category : TYPES[r.type]?.finCat || 'Outros');
+function finCategory(r) {
+  if (r.type === 'despesa') { const c = legacyCat(r.category, r.name); return EXP_CATS[c] ? c : 'Outros'; }
+  if (r.type === 'vacina') return 'Vacinas';
+  if (r.type === 'remedio') return 'Medicamentos';
+  if (r.type === 'saude') return r.kind === 'Exame' ? 'Exames' : 'Veterinário';
+  if (r.type === 'alimentacao') return r.kind === 'Ração úmida' ? 'Ração úmida / sachê' : r.kind === 'Petisco' ? 'Petiscos' : 'Ração';
+  if (r.type === 'cuidado') return /Vermífugo|Antipulgas/.test(r.kind || '') ? 'Antipulgas e vermífugos' : 'Banho, tosa e higiene';
+  return 'Outros';
+}
 
 const petById = (id) => state.pets.find((p) => p.id === id);
 const recsOf = (petId, type) => state.records
@@ -247,6 +274,7 @@ document.querySelectorAll('.tabbar button').forEach((b) => (b.onclick = () => go
 function render() {
   const [route, ...args] = location.hash.slice(1).split('/');
   document.querySelectorAll('.fab').forEach((f) => f.remove());
+  migrateCats();
   if (route === 'pet' && petById(args[0])) renderPet(args[0], args[1] || 'resumo');
   else if (route === 'agenda') renderAgenda();
   else if (route === 'gastos') renderGastos();
@@ -759,43 +787,107 @@ function renderAgenda() {
   if (state.pets.length) fab(() => pickPet((pid) => openRecordForm({ type: 'evento', petId: pid })), 'Novo compromisso');
 }
 
-let gastosFilter = { period: 'ano', pet: '' };
+let gastosFilter = { period: 'mes', month: '', pet: '', cat: '' };
 function renderGastos() {
   setChrome('Gastos');
   const now = new Date();
-  const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, y = String(now.getFullYear());
-  const inPeriod = (d) => gastosFilter.period === 'mes' ? (d || '').startsWith(ym) : gastosFilter.period === 'ano' ? (d || '').startsWith(y) : true;
-  const okPet = (r) => !gastosFilter.pet || (gastosFilter.pet === '__geral' ? !petById(r.petId) : r.petId === gastosFilter.pet);
-  const recs = state.records.filter((r) => Number(r.cost) > 0 && (petById(r.petId) || (r.type === 'despesa' && !r.petId)) && inPeriod(r.date) && okPet(r))
-    .sort((a, b) => b.date.localeCompare(a.date));
-  const total = recs.reduce((s, r) => s + Number(r.cost), 0);
-  const byCat = {}; recs.forEach((r) => { const c = finCategory(r); byCat[c] = (byCat[c] || 0) + Number(r.cost); });
+  const ymOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const thisM = ymOf(now), prevM = ymOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)), y = String(now.getFullYear());
+  const f = gastosFilter;
+  const selM = f.period === 'mes' ? thisM : f.period === 'passado' ? prevM : f.period === 'outro' ? (f.month || thisM) : '';
+  const inPeriod = (d) => selM ? (d || '').startsWith(selM) : f.period === 'ano' ? (d || '').startsWith(y) : true;
+  const okPet = (r) => !f.pet || (f.pet === '__geral' ? !petById(r.petId) : r.petId === f.pet);
+  const base = state.records.filter((r) => Number(r.cost) > 0 && r.date && (petById(r.petId) || (r.type === 'despesa' && !r.petId)) && okPet(r));
+  const inP = base.filter((r) => inPeriod(r.date));
+  const recs = inP.filter((r) => !f.cat || finCategory(r) === f.cat).sort((a, b) => b.date.localeCompare(a.date));
+  const sum = (l) => l.reduce((s, r) => s + Number(r.cost), 0);
+  const totalP = sum(inP), total = sum(recs);
+  const byCat = {}; inP.forEach((r) => { const c = finCategory(r); byCat[c] = (byCat[c] || 0) + Number(r.cost); });
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const max = cats[0]?.[1] || 1;
-  const byMonth = {}; recs.forEach((r) => { const m = r.date.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + Number(r.cost); });
-  const months = Object.keys(byMonth).length || 1;
+  const budgets = state.settings.budgets || {};
+  const mName = (ym) => { const [yy, mm] = ym.split('-').map(Number); const t = new Date(yy, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+  const perLabel = selM ? mName(selM) : f.period === 'ano' ? 'em ' + y : 'no total';
 
-  let h = `<div class="chips">${[['mes', 'Este mês'], ['ano', 'Este ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${gastosFilter.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
-    <span style="width:8px"></span>
-    <button class="chip ${!gastosFilter.pet ? 'active' : ''}" data-gpet="">Todos</button>
-    <button class="chip ${gastosFilter.pet === '__geral' ? 'active' : ''}" data-gpet="__geral">🏠 Gerais</button>
-    ${state.pets.map((p) => `<button class="chip ${gastosFilter.pet === p.id ? 'active' : ''}" data-gpet="${p.id}">${petIcon(p)} ${esc(p.name)}</button>`).join('')}</div>`;
-  if (gastosFilter.pet && gastosFilter.pet !== '__geral') h += `<p class="muted small">Mostrando só os gastos deste pet. Os gastos gerais (ração, areia da casa toda…) ficam em "🏠 Gerais".</p>`;
-  h += `<div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${money(total)}</div><div class="l">Total</div></div>
-    <div class="stat"><div class="v">${money(total / months)}</div><div class="l">Média por mês com gasto</div></div>
-    <div class="stat"><div class="v">${recs.length}</div><div class="l">Lançamentos</div></div></div>`;
-  if (cats.length) h += `<h2>Por categoria</h2><div class="card">${cats.map(([c, v]) => `<div class="bar-row"><span>${esc(c)}</span><div><div class="bar" style="width:${(v / max) * 100}%"></div></div><span style="text-align:right">${money(v)}</span></div>`).join('')}</div>`;
-  h += `<h2>Lançamentos</h2>` + (recs.length ? `<div class="list">${recs.map((r) => {
- return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
-      <div class="s">${esc(whoLabel(r))} · ${esc(finCategory(r))} · ${fmtD(r.date)}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`;
-  }).join('')}</div>` : `<p class="muted">Nenhum gasto no período.</p>`);
+  let h = `<div class="chips" style="flex-wrap:wrap">${[['mes', 'Este mês'], ['passado', 'Mês passado'], ['ano', 'Este ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${f.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
+    <label class="chip ${f.period === 'outro' ? 'active' : ''}">📅 ${f.period === 'outro' ? esc(mName(selM)) : 'Escolher mês'}<input type="month" id="gMonth" value="${selM || thisM}" style="width:0;height:0;opacity:0;border:0;padding:0"></label></div>
+    <div class="chips" style="margin-top:6px">
+    <button class="chip ${!f.pet ? 'active' : ''}" data-gpet="">Todos</button>
+    <button class="chip ${f.pet === '__geral' ? 'active' : ''}" data-gpet="__geral">🏠 Gerais</button>
+    ${state.pets.map((p) => `<button class="chip ${f.pet === p.id ? 'active' : ''}" data-gpet="${p.id}">${petIcon(p)} ${esc(p.name)}</button>`).join('')}</div>`;
+  if (f.pet && f.pet !== '__geral') h += `<p class="muted small">Mostrando só os gastos deste pet. Os gastos gerais (ração, areia da casa toda…) ficam em "🏠 Gerais".</p>`;
+  // comparação com o mês anterior
+  let cmp = '';
+  if (selM) {
+    const [yy, mm] = selM.split('-').map(Number); const pm = ymOf(new Date(yy, mm - 2, 1));
+    const prevT = sum(base.filter((r) => r.date.startsWith(pm)));
+    if (prevT > 0) { const d = (totalP - prevT) / prevT * 100; cmp = `<div class="l">${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}% vs mês anterior</div>`; }
+  }
+  const monthsWith = new Set(inP.map((r) => r.date.slice(0, 7))).size || 1;
+  h += `<div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${money(totalP)}</div><div class="l">Total ${esc(perLabel)}</div>${cmp}</div>
+    ${selM ? `<div class="stat"><div class="v">${cats.length}</div><div class="l">Categorias com gasto</div></div>` : `<div class="stat"><div class="v">${money(totalP / monthsWith)}</div><div class="l">Média por mês</div></div>`}
+    <div class="stat"><div class="v">${inP.length}</div><div class="l">Lançamentos</div></div></div>`;
+  // por categoria
+  const budgetCats = Object.keys(budgets).filter((c) => budgets[c] > 0 && !byCat[c]);
+  h += `<h2>Por categoria <button class="btn sm" id="gBudget" style="float:right">🎯 Limites por mês</button></h2>`;
+  if (cats.length || (selM && budgetCats.length)) {
+    h += `<div class="card">${cats.concat(selM ? budgetCats.map((c) => [c, 0]) : []).map(([c, v]) => {
+      const bud = selM && budgets[c] > 0 ? budgets[c] : 0;
+      const pct = totalP ? Math.round((v / totalP) * 100) : 0;
+      const w = bud ? Math.min(100, (v / bud) * 100) : (v / max) * 100;
+      const over = bud && v > bud;
+      return `<button class="cat-row ${f.cat === c ? 'sel' : ''}" data-gcat="${esc(c)}"><span class="cn">${catIcon(c)} ${esc(c)}</span>
+        <div class="bar-wrap"><div class="bar ${over ? 'over' : bud && v > bud * 0.8 ? 'near' : ''}" style="width:${w}%"></div></div>
+        <span class="cv"><b>${money(v)}</b><small>${bud ? `de ${money(bud)}${over ? ' · passou!' : ''}` : pct + '%'}</small></span></button>`;
+    }).join('')}</div><p class="muted small">Toque numa categoria para ver só os lançamentos dela.</p>`;
+  } else h += `<p class="muted">Nenhum gasto ${esc(perLabel)}.</p>`;
+  // por mês (12 meses)
+  const end = selM ? selM : thisM;
+  const [ey, em] = end.split('-').map(Number);
+  const months = [...Array(12)].map((_, i) => ymOf(new Date(ey, em - 12 + i, 1)));
+  const baseC = base.filter((r) => !f.cat || finCategory(r) === f.cat);
+  const byM = months.map((m) => [m, sum(baseC.filter((r) => r.date.startsWith(m)))]);
+  const maxM = Math.max(...byM.map((x) => x[1]), 1);
+  if (byM.some((x) => x[1] > 0)) {
+    h += `<h2>Por mês${f.cat ? ` · ${catIcon(f.cat)} ${esc(f.cat)}` : ''}</h2><div class="card"><div class="mchart">${byM.map(([m, v]) => {
+      const [yy, mm] = m.split('-').map(Number);
+      const lbl = new Date(yy, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+      return `<button class="mcol ${m === selM ? 'sel' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace('R$', '').trim().replace(/,\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
+    }).join('')}</div></div><p class="muted small">Toque num mês para ver os gastos dele.</p>`;
+  }
+  // lançamentos
+  h += `<h2>Lançamentos${f.cat ? ` · ${catIcon(f.cat)} ${esc(f.cat)} <button class="chip" id="gClearCat">✕ limpar</button>` : ''}${f.cat ? ` <span class="badge">${money(total)}</span>` : ''}</h2>` + (recs.length ? `<div class="list">${recs.map((r) =>
+    `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
+      <div class="s">${esc(whoLabel(r))} · ${catIcon(finCategory(r))} ${esc(finCategory(r))} · ${fmtD(r.date)}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`).join('')}</div>`
+    : `<p class="muted">Nenhum gasto no período.</p>`);
   h += `<div class="row" style="margin-top:14px"><button class="btn sm" id="csv">⬇️ Exportar planilha (CSV)</button></div>`;
   view.innerHTML = h;
-  view.querySelectorAll('[data-per]').forEach((b) => (b.onclick = () => { gastosFilter.period = b.dataset.per; renderGastos(); }));
-  view.querySelectorAll('[data-gpet]').forEach((b) => (b.onclick = () => { gastosFilter.pet = b.dataset.gpet; renderGastos(); }));
+  view.querySelectorAll('[data-per]').forEach((b) => (b.onclick = () => { f.period = b.dataset.per; renderGastos(); }));
+  const gm = $('#gMonth');
+  gm.onchange = () => { if (gm.value) { f.period = 'outro'; f.month = gm.value; renderGastos(); } };
+  gm.parentElement.onclick = (e) => { if (e.target !== gm) { e.preventDefault(); try { gm.showPicker(); } catch { gm.focus(); gm.click(); } } };
+  view.querySelectorAll('[data-gpet]').forEach((b) => (b.onclick = () => { f.pet = b.dataset.gpet; renderGastos(); }));
+  view.querySelectorAll('[data-gcat]').forEach((b) => (b.onclick = () => { f.cat = f.cat === b.dataset.gcat ? '' : b.dataset.gcat; renderGastos(); }));
+  view.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { const m = b.dataset.gm; f.period = m === thisM ? 'mes' : m === prevM ? 'passado' : 'outro'; f.month = m; renderGastos(); }));
+  const cc = $('#gClearCat'); if (cc) cc.onclick = () => { f.cat = ''; renderGastos(); };
+  $('#gBudget').onclick = openBudgetForm;
   $('#csv').onclick = () => exportCSV(recs);
   bindItems();
-  if (state.pets.length) fab(() => openRecordForm({ type: 'despesa', petId: null }), 'Novo gasto');
+  if (state.pets.length) fab(() => openRecordForm({ type: 'despesa', petId: null, category: f.cat || undefined }), 'Novo gasto');
+}
+function openBudgetForm() {
+  const b = state.settings.budgets || {};
+  openModal({
+    title: '🎯 Limite de gasto por mês',
+    body: `<p class="muted small" style="margin-top:0">Coloque quanto quer gastar por mês em cada categoria. Deixe vazio para não ter limite. Na aba Gastos, cada barra mostra quanto do limite já foi usado no mês.</p>
+      ${EXP_CAT_NAMES.map((c) => `<div class="field" style="display:flex;align-items:center;gap:10px"><label style="flex:1;margin:0">${catIcon(c)} ${esc(c)}</label>
+        <input type="number" inputmode="decimal" step="0.01" min="0" name="${esc(c)}" value="${b[c] || ''}" placeholder="R$" style="width:120px"></div>`).join('')}`,
+    onSave: async (fd) => {
+      const out = {};
+      for (const c of EXP_CAT_NAMES) { const v = Number(String(fd.get(c) || '').replace(',', '.')); if (v > 0) out[c] = v; }
+      state.settings.budgets = out; await save(); renderGastos(); toast('Limites salvos 🎯');
+    },
+  });
 }
 
 function renderConfig() {
@@ -1007,7 +1099,7 @@ function openRestock(it) {
       const scope = fd.get('scope') || 'geral';
       it.scope = scope;
       if (cost > 0) {
-        const cat = /Ração|Petisco/.test(it.kind) ? 'Ração e petiscos' : it.kind === 'Medicamento' ? 'Medicamentos' : it.kind === 'Areia' || it.kind === 'Tapete higiênico' ? 'Banho e higiene' : 'Outros';
+        const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Tapete higiênico': 'Tapete higiênico' }[it.kind] || 'Outros';
         state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, date: buyDate, cost, notes: null });
       }
       await save(); toast('Estoque atualizado'); render();
