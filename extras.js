@@ -355,8 +355,7 @@ function homeTopExtras() {
     <button class="btn" id="qRotina">🏠 Rotina da casa</button>
     <button class="btn" id="goPesos">📈 Peso de todos</button>
     <button class="btn" id="qResumo">📊 Resumo do mês</button>
-    <button class="btn" id="qBusca">🔍 Buscar</button>
-    <button class="btn danger-soft" id="qEmerg">🚨 Emergência</button></div>`;
+    </div>`;
   h += alertsHTML(smartAlerts());
   h += dosesSectionHTML();
   return h;
@@ -938,4 +937,5 @@ function renderResumo(ym) {
 }
 EXTRA_ROUTES.busca = (q) => renderBusca(q);
 EXTRA_ROUTES.resumo = (ym) => renderResumo(ym);
-{ const sb = document.getElementById('searchBtn'); if (sb) sb.onclick = () => go('busca'); }
+{ const sb = document.getElementById('searchBtn'); if (sb) sb.onclick = () => go('busca');
+  const eb = document.getElementById('emergBtn'); if (eb) eb.onclick = () => go('emergencia'); }
