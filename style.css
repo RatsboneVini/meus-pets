@@ -457,3 +457,19 @@ ol.steps { margin: 10px 0; padding-left: 22px; } ol.steps li { margin: 8px 0; li
 .ico .emo { display: grid; place-items: center; } .ico .emo .phi.inl { width: 22px; height: 22px; }
 .ico .emo .phi path[opacity] { fill: #fff; opacity: .9; }
 .field > label .emo .phi.inl { color: var(--brand); }
+/* Carteirinha do convênio */
+details.plan-form { margin: 6px 0 12px; padding: 10px 12px; border: 1.5px dashed #e6cfe0; border-radius: 14px; background: #fffafd; }
+details.plan-form summary { font-weight: 800; color: var(--brand); }
+details.plan-form[open] summary { margin-bottom: 8px; }
+.plan-card { border-radius: 18px; padding: 16px; color: #4a3a55; background: linear-gradient(135deg, #e3f0ff 0%, #f3e6ff 55%, #ffe6f0 100%); box-shadow: 0 4px 14px rgba(150, 110, 170, .15); border: 1px solid #eadcf3; }
+.pc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.pc-op { font-weight: 900; font-size: 1.1rem; }
+.pc-name { font-size: .85rem; opacity: .8; }
+.pc-pet { font-weight: 800; background: rgba(255,255,255,.7); border-radius: 999px; padding: 3px 10px; font-size: .85rem; }
+.pc-num { font-family: ui-monospace, Menlo, monospace; font-size: 1.15rem; letter-spacing: .08em; margin: 14px 0 10px; font-weight: 700; word-break: break-all; }
+.pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: .85rem; }
+.pc-grid span { display: block; font-size: .72rem; opacity: .7; }
+.pc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.plan-card .btn { background: rgba(255,255,255,.75); }
+.plan-card .btn.primary { background: var(--brand); }
+details.plan-form .field-row > * { min-width: 0; } details.plan-form input { min-width: 0; width: 100%; box-sizing: border-box; }

@@ -702,6 +702,7 @@ function renderVet(id) {
   sec.push(['💉 Vacinas', vacLines.length ? vacLines : ['Nenhuma registrada']]);
   const vm = lastBy('Vermífugo'), ap = lastBy('Antipulgas / carrapatos');
   sec.push(['🪱 Vermífugo e antipulgas', [vm ? `Vermífugo: ${fmtD(vm.date)}${vm.name ? ' (' + vm.name + ')' : ''}` : 'Vermífugo: sem registro', ap ? `Antipulgas: ${fmtD(ap.date)}${ap.name ? ' (' + ap.name + ')' : ''}` : 'Antipulgas: sem registro']]);
+  if (planLine(p)) sec.push(['🪪 Plano de saúde', [planLine(p)]]);
   if (food) sec.push(['🥣 Alimentação', [[food.brand, food.flavor, food.kind, food.amount].filter(Boolean).join(' · ')]]);
   const qs = p.vetQuestions || '';
   view.innerHTML = `<div class="carteira">
@@ -1475,6 +1476,7 @@ function sitterText() {
     if (d.cond.length) L.push('⚠️ Saúde: ' + d.cond.map((r) => `${r.kind}: ${r.name || ''}`).join('; '));
     if (p.notes) L.push('📝 Jeitinho: ' + p.notes);
     if (p.chip) L.push('Microchip: ' + p.chip);
+    if (planLine(p)) L.push('🪪 Convênio: ' + planLine(p));
   }
   const hs = houseList(); if (hs.length) { L.push('', '🏠 ROTINA DA CASA'); hs.forEach((t) => L.push(`   ${t.name} · a cada ${t.every} dia(s)`)); }
   const cs = sitterContacts(); if (cs.length) { L.push('', '📞 EMERGÊNCIA'); cs.forEach(([k, n, ph, a]) => L.push(`   ${k}: ${[n, ph, a].filter(Boolean).join(' · ')}`)); }

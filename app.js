@@ -707,12 +707,41 @@ function petSummary(p) {
 
   const facts = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Pelagem / cor', p.color], ['Castrado(a)', p.neutered ? 'Sim' + (p.neuterDate ? ` (em ${fmtD(p.neuterDate)})` : '') : (p.neutered === false ? 'Não' : '')],
     ['Microchip', p.chip], ['Tipo sanguíneo', p.blood], ['Peso ideal', idealKg(p) ? wTxt(idealKg(p), p) : ''], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
+  h += planCardHTML(p);
   h += `<h2>Ficha</h2><div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${!p.chip || !p.blood || !p.color ? `<p class="small muted" style="margin:10px 0 0">Complete castração, microchip, pelagem e tipo sanguíneo em <b>Editar</b>.</p>` : ''}</div>`;
 
   h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
   return h;
 }
+
+/* ---------- Plano de saúde / convênio ---------- */
+function planLine(p) {
+  const c = p.plan; if (!c || !(c.op || c.card)) return '';
+  return [c.op, c.name, c.card && 'carteirinha ' + c.card, c.grace && (c.grace > today() ? 'carência até ' + fmtD(c.grace) : 'sem carência'), c.phone && 'tel. ' + c.phone].filter(Boolean).join(' · ');
+}
+function planCardHTML(p) {
+  const c = p.plan;
+  if (!c || !Object.values(c).some(Boolean)) return '';
+  const d = (x) => Math.round((new Date(x + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+  let grace = '';
+  if (c.grace) { const n = d(c.grace); grace = n > 0 ? `<span class="badge warn">Carência: faltam ${n} dia(s) (até ${fmtD(c.grace)})</span>` : `<span class="badge ok">✓ Carência cumprida</span>`; }
+  let valid = '';
+  if (c.valid) { const n = d(c.valid); valid = n < 0 ? `<span class="badge bad">Venceu em ${fmtD(c.valid)}</span>` : n <= 30 ? `<span class="badge warn">Renova em ${n} dia(s)</span>` : ''; }
+  const row = (k, v) => v ? `<div><span>${k}</span><b>${esc(v)}</b></div>` : '';
+  return `<h2>🪪 Carteirinha do convênio</h2><div class="plan-card">
+    <div class="pc-top"><div><div class="pc-op">${esc(c.op || 'Plano de saúde')}</div>${c.name ? `<div class="pc-name">${esc(c.name)}</div>` : ''}</div><div class="pc-pet">${esc(p.name)}</div></div>
+    ${c.card ? `<div class="pc-num">${esc(c.card)}</div>` : ''}
+    <div class="pc-grid">${row('Titular', c.holder)}${row('Início', c.start && fmtD(c.start))}${row('Validade', c.valid && fmtD(c.valid))}${row('Mensalidade', c.price && 'R$ ' + c.price.replace(/^R\$\s*/, ''))}</div>
+    ${grace || valid ? `<div class="pc-tags">${grace}${valid}</div>` : ''}
+    ${c.notes ? `<p class="small" style="margin:8px 0 0">${esc(c.notes)}</p>` : ''}
+    <div class="row" style="margin-top:10px">${c.phone ? `<a class="btn sm primary" href="tel:${digits(c.phone)}">📞 Ligar para a operadora</a>` : ''}${c.card ? `<button class="btn sm" data-copyplan="${esc(c.card)}">📋 Copiar nº</button>` : ''}</div>
+  </div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-copyplan]'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copyplan); toast('Número copiado'); } catch { toast('Não deu para copiar'); }
+});
 
 /* ---------- Carteira de vacinação digital ---------- */
 function carteiraData(p) {
@@ -836,7 +865,7 @@ function renderHistorico(id) {
   const info = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Nascimento', p.birth ? `${fmtD(p.birth)} (${age(p.birth)})` : ''],
     ['Pelagem / cor', p.color], ['Microchip', p.chip], ['Castrado(a)', castr], ['Tipo sanguíneo', p.blood],
     ['Peso atual', lastW ? `${wTxt(lastW.kg, p)} (${fmtD(lastW.date)})` : ''], ['Peso ideal', idealKg(p) ? wTxt(idealKg(p), p) : ''],
-    ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone]].filter((x) => x[1]);
+    ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Plano de saúde', planLine(p)]].filter((x) => x[1]);
   const e = (v) => esc(v || '—');
   const nx = (r) => !r.nextDate ? '—' : doneLater(r) ? `${fmtD(r.nextDate)} ✓` : `<span class="${r.nextDate < today() ? 'late' : ''}">${fmtD(r.nextDate)}</span>`;
   const table = (title, list, cols) => !list.length ? '' : `<h3>${title} <span class="badge">${list.length}</span></h3><div class="tw"><table class="ct"><thead><tr>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr></thead>
@@ -1648,6 +1677,18 @@ function openPetForm(pet) {
       value="${idealKg(p) ? String(wNum(idealKg(p), wUnitOf(p))).replace('.', ',') : ''}"><select name="wUnit" id="f_wUnit" aria-label="Unidade do peso">${['kg', 'g'].map((u) => `<option ${u === wUnitOf(p) ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div></div>
     <div class="field-row">${fieldHTML({ k: 'color', label: 'Pelagem / cor', t: 'text' }, p.color)}
     ${fieldHTML({ k: 'chip', label: 'Microchip', t: 'text' }, p.chip)}</div>
+    <details class="plan-form" ${p.plan && p.plan.op ? 'open' : ''}><summary>🪪 Plano de saúde / convênio</summary>
+    <div class="field-row">${fieldHTML({ k: 'planOp', label: 'Operadora', t: 'text', ph: 'ex: Petlove Saúde' }, (p.plan || {}).op)}
+    ${fieldHTML({ k: 'planName', label: 'Plano', t: 'text', ph: 'ex: Completo' }, (p.plan || {}).name)}</div>
+    <div class="field-row">${fieldHTML({ k: 'planCard', label: 'Nº da carteirinha', t: 'text' }, (p.plan || {}).card)}
+    ${fieldHTML({ k: 'planHolder', label: 'Titular', t: 'text' }, (p.plan || {}).holder)}</div>
+    <div class="field-row">${fieldHTML({ k: 'planStart', label: 'Início do plano', t: 'date' }, (p.plan || {}).start)}
+    ${fieldHTML({ k: 'planGrace', label: 'Fim da carência', t: 'date' }, (p.plan || {}).grace)}</div>
+    <div class="field-row">${fieldHTML({ k: 'planValid', label: 'Validade / renovação', t: 'date' }, (p.plan || {}).valid)}
+    ${fieldHTML({ k: 'planPhone', label: 'Tel. da operadora', t: 'tel' }, (p.plan || {}).phone)}</div>
+    <div class="field-row">${fieldHTML({ k: 'planPrice', label: 'Mensalidade (R$)', t: 'text', ph: 'opcional' }, (p.plan || {}).price)}<div></div></div>
+    ${fieldHTML({ k: 'planNotes', label: 'Cobertura / observações', t: 'text', ph: 'ex: cirurgia só após 180 dias' }, (p.plan || {}).notes)}
+    </details>
     <div class="field-row">${fieldHTML({ k: 'vet', label: 'Veterinário', t: 'text' }, p.vet)}
     ${fieldHTML({ k: 'vetPhone', label: 'Telefone do vet', t: 'tel' }, p.vetPhone)}</div>
     ${fieldHTML({ k: 'notes', label: 'Observações (temperamento, cuidados especiais…)', t: 'textarea' }, p.notes)}`;
@@ -1666,6 +1707,8 @@ function openPetForm(pet) {
     onSave: async (fd) => {
       const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
+      const plan = Object.fromEntries(['Op', 'Name', 'Card', 'Holder', 'Start', 'Grace', 'Valid', 'Phone', 'Price', 'Notes'].map((k) => [k.toLowerCase(), (fd.get('plan' + k) || '').trim()]));
+      data.plan = Object.values(plan).some(Boolean) ? plan : null;
       data.wUnit = fd.get('wUnit') === 'g' ? 'g' : 'kg';
       if (data.idealWeight) {
         const iw = Number(data.idealWeight.replace(/\s*k?g$/i, '').replace(',', '.'));
@@ -1979,7 +2022,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v41';
+const APP_VER = 'v42';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
