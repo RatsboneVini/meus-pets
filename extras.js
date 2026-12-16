@@ -39,6 +39,17 @@ TYPES.diario = {
     { k: 'vomit', label: 'Vômito', t: 'select', opts: DI.vomit, half: true }, { k: 'mood', label: 'Humor', t: 'select', opts: DI.mood }, F.notes],
   title: diarioTitle,
 };
+/* Respiração em repouso e água bebida */
+TYPES.resp = {
+  label: 'Respiração', plural: 'Respiração', icon: '🫁',
+  fields: [F.date, { k: 'time', label: 'Hora', t: 'time', half: true }, { k: 'rpm', label: 'Respirações por minuto', t: 'number', step: '1', req: true, half: true }, F.notes],
+  title: (r) => `${r.rpm} respirações/min em repouso`,
+};
+TYPES.agua = {
+  label: 'Água', plural: 'Água', icon: '💧',
+  fields: [F.date, { k: 'ml', label: 'Quanto bebeu (ml)', t: 'number', step: '1', req: true }, F.notes],
+  title: (r) => `Bebeu ${Math.round(r.ml)} ml de água`,
+};
 const MILESTONES = ['Chegou em casa', 'Aniversário', 'Primeiro banho', 'Primeira vacina', 'Castração', 'Primeira viagem', 'Conquista', 'Outro'];
 TYPES.foto = {
   label: 'Foto / marco', plural: 'Fotos', icon: '📸',
@@ -46,9 +57,9 @@ TYPES.foto = {
     { k: 'file', label: 'Fotos (pode escolher várias)', t: 'file' }, F.notes],
   title: (r) => r.name || r.milestone || 'Foto',
 };
-TYPE_COLOR.diario = 'c3'; TYPE_COLOR.foto = 'c6';
+TYPE_COLOR.diario = 'c3'; TYPE_COLOR.foto = 'c6'; TYPE_COLOR.resp = 'c4'; TYPE_COLOR.agua = 'c2';
 // ordem do "Registrar rápido": diário logo no começo
-{ const order = ['diario', 'peso', 'vacina', 'remedio', 'alimentacao', 'saude', 'cuidado', 'evento', 'despesa', 'documento', 'foto', 'nota'];
+{ const order = ['diario', 'resp', 'agua', 'peso', 'vacina', 'remedio', 'alimentacao', 'saude', 'cuidado', 'evento', 'despesa', 'documento', 'foto', 'nota'];
   const copy = { ...TYPES }; for (const k of Object.keys(TYPES)) delete TYPES[k]; for (const k of order) if (copy[k]) TYPES[k] = copy[k];
   for (const k of Object.keys(copy)) if (!TYPES[k]) TYPES[k] = copy[k]; }
 PET_TABS.splice(2, 0, ['diario', '📓 Diário']);
@@ -176,7 +187,8 @@ function openDiario(petId) {
     title: '📓 Diário rápido',
     body: `${state.pets.length > 1 ? `<div class="field"><label>Quem? (pode marcar vários)</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) =>
       `<label class="chip ${sel.has(p.id) ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${sel.has(p.id) ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`).join('')}</div></div>` : ''}
-      <p class="muted small" style="margin-top:0">Toque só no que quiser anotar. O que ficar sem marcar não é salvo.</p>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><p class="muted small" style="margin:0;flex:1">Toque só no que quiser anotar. O que ficar sem marcar não é salvo.</p>
+        <button type="button" class="btn sm" id="diRepeat">🔁 Repetir último</button></div>
       ${['appetite', 'water', 'pee', 'poop', 'vomit', 'mood'].map(row).join('')}
       <div class="field-row">${fieldHTML({ k: 'date', label: 'Data', t: 'date' }, today())}${fieldHTML({ k: 'time', label: 'Hora', t: 'time' }, nowHM())}</div>
       ${fieldHTML({ k: 'notes', label: 'Observação', t: 'textarea' }, '')}`,
@@ -186,6 +198,21 @@ function openDiario(petId) {
         if (inp.type === 'radio' && inp.dataset.was === '1') { inp.checked = false; }
         document.querySelectorAll(`#modalBody input[name="${inp.name}"]`).forEach((o) => { o.dataset.was = o.checked ? '1' : ''; o.parentElement.classList.toggle('active', o.checked); });
       }));
+      $('#diRepeat').onclick = () => {
+        const chosen = [...document.querySelectorAll('#modalBody input[name="pets"]:checked')].map((b) => b.value);
+        const ids = chosen.length ? chosen : state.pets.length === 1 ? [state.pets[0].id] : [];
+        const last = state.records.filter((r) => r.type === 'diario' && (!ids.length || ids.includes(r.petId)))
+          .sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || (b.created || 0) - (a.created || 0))[0];
+        if (!last) { toast('Ainda não há anotação para repetir'); return; }
+        if (!chosen.length && state.pets.length > 1) {
+          const b = document.querySelector(`#modalBody input[name="pets"][value="${last.petId}"]`); if (b) { b.checked = true; b.parentElement.classList.add('active'); }
+        }
+        for (const k of ['appetite', 'water', 'pee', 'poop', 'vomit', 'mood']) {
+          document.querySelectorAll(`#modalBody input[name="${k}"]`).forEach((o) => { o.checked = o.value === last[k]; o.dataset.was = o.checked ? '1' : ''; o.parentElement.classList.toggle('active', o.checked); });
+        }
+        const n = $('#f_notes'); if (n) n.value = last.notes || '';
+        toast(`Copiei a anotação de ${fmtD(last.date)}${state.pets.length > 1 ? ' (' + (petById(last.petId)?.name || '') + ')' : ''}. Ajuste e salve`);
+      };
     },
     onSave: async (fd) => {
       const pets = state.pets.length > 1 ? fd.getAll('pets') : [state.pets[0]?.id];
@@ -230,6 +257,12 @@ function diarioWeekHTML(petId) {
 function smartAlerts(petId) {
   const out = [];
   for (const p of state.pets) {
+    if (!petId || p.id === petId) {
+      const r = recsOf(p.id, 'resp')[0];
+      if (r && r.date >= addDays(today(), -3) && catDog(p) && Number(r.rpm) > 30) out.push({ pet: p, level: Number(r.rpm) > 40 ? 'bad' : 'warn', icon: '🫁', text: `${p.name}: ${r.rpm} respirações por minuto em repouso${Number(r.rpm) > 40 ? '. Procure o veterinário' : '. Conte de novo e avise o vet se repetir'}` });
+      const kg = lastKg(p), y = waterDay(p.id, addDays(today(), -1));
+      if (kg && y > kg * 100) out.push({ pet: p, level: 'warn', icon: '💧', text: `${p.name} bebeu ${y} ml ontem, bem acima do esperado. Beber muita água pode ser sinal de doença: fale com o vet` });
+    }
     if (petId && p.id !== petId) continue;
     const w = diarioWeek(p.id);
     const recent = (days) => w.list.filter((r) => r.date >= addDays(today(), -days));
@@ -361,15 +394,55 @@ function homeTopExtras() {
   const due = houseList().filter((t) => houseDue(t) <= today()).length;
   const tile = (id, ic, lbl, cls, badge = '') => `<button class="sc ${cls}" id="${id}"><span class="sc-i">${ic}</span><span class="sc-l">${lbl}</span>${badge}</button>`;
   return `<div class="shortcuts">
-    ${tile('qDiario', ph('notebook'), 'Diário rápido', 'c1')}
+    ${tile('qDiario', ph('notebook'), 'Diário rápido', 'c1', diaryPending() ? '<span class="sc-b">!</span>' : '')}
     ${tile('qRotina', ph('house-line'), 'Rotina da casa', 'c3', due ? `<span class="sc-b">${due}</span>` : '')}
     ${tile('goPesos', ph('chart-line-up'), 'Peso de todos', 'c2')}
     ${tile('qResumo', ph('chart-bar'), 'Resumo do mês', 'c5')}
   </div>`;
 }
+/* Lembrete do Diário à noite: aviso no app (e notificação, se permitida) depois do horário, se ainda não anotou hoje */
+const diaryTime = () => state.settings.diaryTime || '21:00';
+const diaryOn = () => state.settings.diaryRemind !== false;
+const diaryPending = () => diaryOn() && state.pets.length > 0 && nowHM() >= diaryTime() && !state.records.some((r) => r.type === 'diario' && r.date === today());
+async function diaryNudge() {
+  if (!diaryPending() || state.settings.lastDiaryNudge === today()) return;
+  state.settings.lastDiaryNudge = today(); await save();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
+    const opts = { body: 'Como eles passaram o dia? Leva 10 segundos.', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-diario' };
+    try { reg ? reg.showNotification('📓 Diário de hoje', opts) : new Notification('📓 Diário de hoje', opts); } catch {}
+  }
+  toast('📓 Que tal anotar o diário de hoje?');
+  const h = location.hash.slice(1).split('/')[0]; if (!h || h === 'home') render();
+}
+setTimeout(diaryNudge, 2500);
+setInterval(diaryNudge, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && setTimeout(diaryNudge, 1500));
+function diaryICS() {
+  const [hh, mm] = diaryTime().split(':');
+  const d = today().replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meus Pets//PT-BR', 'BEGIN:VEVENT', `UID:diario-diario@meus-pets`, `DTSTAMP:${stamp}`,
+    `DTSTART:${d}T${hh}${mm}00`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:📓 Anotar o diário dos pets', 'DESCRIPTION:Abra o Meus Pets e toque em Diário rápido.',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Anotar o diário dos pets', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  download('lembrete-diario-pets.ics', new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+  toast('Abra o arquivo baixado para criar o lembrete diário no calendário');
+}
+function diarySettingsHTML() {
+  return `<div class="card stack" style="margin-top:10px"><b>📓 Lembrete do Diário à noite</b>
+    <p class="small muted" style="margin:0">Se até esse horário ninguém anotou o diário, o app avisa. Para tocar mesmo com o app fechado, coloque no calendário do celular.</p>
+    <div class="row" style="align-items:center"><label class="check" style="margin:0"><input type="checkbox" id="dRemOn" ${diaryOn() ? 'checked' : ''}> Lembrar às</label>
+      <input type="time" id="dRemTime" value="${diaryTime()}" style="width:auto"></div>
+    <div class="row"><button class="btn" id="dRemIcs">📲 Lembrete diário no calendário</button></div></div>`;
+}
+function bindDiarySettings() {
+  const on = $('#dRemOn'), tm = $('#dRemTime'); if (!on) return;
+  on.onchange = async () => { state.settings.diaryRemind = on.checked; await save(); toast(on.checked ? 'Lembrete do Diário ligado' : 'Lembrete do Diário desligado'); };
+  tm.onchange = async () => { if (!tm.value) return; state.settings.diaryTime = tm.value; state.settings.lastDiaryNudge = null; await save(); toast('Horário salvo'); };
+  $('#dRemIcs').onclick = diaryICS;
+}
 /* Tela Pets: avisos, datas especiais e (depois) os cards */
 function petsTopExtras() {
-  let h = state.pets.length ? `<div class="row" style="margin-bottom:8px"><button class="btn sm" onclick="go('cuidador')">🧳 Ficha para o cuidador</button></div>` : '';
+  let h = state.pets.length ? `<div class="row" style="margin-bottom:8px"><button class="btn sm" onclick="go('cuidador')">🧳 Ficha para o cuidador</button><button class="btn sm" onclick="go('comportamento')">🎓 Adestramento e comportamento</button></div>` : '';
   const todayA = anniversaries(0);
   if (todayA.length) h += todayA.map((a) => `<div class="card party">🎉 <b>Hoje: ${esc(annivText(a))}!</b> 🎂</div>`).join('');
   h += alertsHTML(smartAlerts());
@@ -409,10 +482,10 @@ function notifyExtras() {
 function petTabHook(id, tab, body) {
   if (tab === 'diario') {
     const list = recsOf(id, 'diario');
-    body.innerHTML = alertsHTML(smartAlerts(id)) + diarioWeekHTML(id)
+    body.innerHTML = alertsHTML(smartAlerts(id)) + homeHealthHTML(id) + diarioWeekHTML(id)
       + (list.length ? `<div class="list" style="margin-top:12px">${list.map((r) => recordItem(r)).join('')}</div>`
         : `<div class="empty"><div class="big">📓</div><p>Anote rapidinho como o pet está: se comeu, bebeu, fez xixi e cocô, se vomitou e o humor. O app avisa quando algo se repete.</p></div>`);
-    bindItems(body); bindHomeExtras(body);
+    bindItems(body); bindHomeExtras(body); bindHomeHealth(body, id);
     fab(() => openDiario(id), 'Anotar no diário');
     return true;
   }
@@ -1454,3 +1527,156 @@ function renderCuidador() {
   $('#sfPrint').onclick = async () => { await saveCfg(); const t = document.title; document.title = 'Ficha do cuidador'; window.print(); setTimeout(() => (document.title = t), 500); };
 }
 EXTRA_ROUTES.cuidador = () => renderCuidador();
+
+/* ================= Adestramento e comportamento (trilhas grátis) =================
+   Conteúdo geral, com reforço positivo. Cada lição: [id, título, minutos, passos[], dica] */
+const TRAILS = [
+  { id: 'base', sp: null, icon: '💛', title: 'Antes de tudo: como ensinar', lessons: [
+    ['rp', 'Recompense o que você quer', 3, ['Dê um petisco pequeno ou carinho no exato segundo em que ele faz a coisa certa.', 'Ignore o que não quer (sem gritar): bronca ensina medo, não ensina o certo.', 'Sessões curtas, de 3 a 5 minutos, e pare enquanto ele ainda está animado.'], 'Use petiscos bem pequenos (do tamanho de um grão de feijão) para não engordar.'],
+    ['mk', 'A palavra "isso!"', 5, ['Diga "isso!" com voz alegre e dê um petisco logo em seguida. Repita 10 vezes.', 'Depois, diga "isso!" no momento em que ele acerta algo e então recompense.', 'Com o tempo, a palavra vira um aviso de "acertou, vem prêmio".'], 'Pode usar um clicker no lugar da palavra, funciona igual.'],
+  ] },
+  { id: 'cao', sp: ['Cachorro'], icon: '🐶', title: 'Cães: comandos básicos', lessons: [
+    ['nome', 'Atender pelo nome', 5, ['Diga o nome uma vez. Olhou para você? "Isso!" e petisco.', 'Treine em lugares calmos e depois com distrações.', 'Nunca use o nome para dar bronca.'], 'Se ele não olhar, faça um som com a boca e recompense quando olhar.'],
+    ['senta', 'Senta', 5, ['Segure o petisco perto do focinho e leve devagar para cima e para trás da cabeça.', 'Quando o bumbum encostar no chão, "isso!" e petisco.', 'Depois de algumas vezes, diga "senta" antes do gesto.'], 'Não empurre o bumbum dele: deixe ele descobrir sozinho.'],
+    ['deita', 'Deita', 5, ['Com ele sentado, leve o petisco do focinho até o chão, entre as patas.', 'Quando deitar, "isso!" e petisco.', 'Adicione a palavra "deita" quando ele já fizer o movimento.'], 'Treine num tapete: em piso frio muitos cães não gostam de deitar.'],
+    ['fica', 'Fica', 7, ['Peça "senta", mostre a mão aberta e diga "fica".', 'Espere 1 segundo e recompense. Aumente o tempo aos poucos.', 'Depois aumente a distância, um passo por vez.'], 'Volte até ele para recompensar, em vez de chamar.'],
+    ['vem', 'Vem quando chamado', 7, ['Em casa, diga "vem!" com voz alegre e recompense muito quando chegar.', 'Treine com outra pessoa: cada um chama de um lado.', 'Nunca chame para algo ruim (banho, bronca).'], 'O "vem" é o comando que mais protege: vale o melhor petisco.'],
+    ['guia', 'Passear sem puxar', 10, ['Puxou? Pare e fique parado até a guia afrouxar.', 'Guia frouxa: siga andando e recompense ao seu lado.', 'Mude de direção de vez em quando para ele prestar atenção em você.'], 'Peitoral com argola na frente ajuda; evite enforcador.'],
+  ] },
+  { id: 'caoComp', sp: ['Cachorro'], icon: '🏠', title: 'Cães: comportamento em casa', lessons: [
+    ['xixi', 'Xixi no lugar certo', 7, ['Leve ao lugar do xixi ao acordar, depois de comer e de brincar.', 'Fez no lugar certo? Festa e petisco na hora.', 'Errou? Limpe com produto enzimático, sem bronca.'], 'Filhote segura o xixi mais ou menos 1 hora para cada mês de idade.'],
+    ['morde', 'Mordidas de filhote', 5, ['Mordeu a mão? Diga "ai" e pare a brincadeira por alguns segundos.', 'Ofereça um mordedor no lugar e elogie quando ele morder o brinquedo.', 'Tenha brinquedos de roer em todos os cômodos.'], 'Morder é normal até uns 6 meses: troque de dentes.'],
+    ['sozinho', 'Ficar sozinho com calma', 10, ['Saia por 1 minuto e volte, sem festa na saída nem na chegada.', 'Aumente o tempo aos poucos, ao longo de dias.', 'Deixe um brinquedo recheável só para esses momentos.'], 'Destruição, choro e xixi só quando sozinho podem ser ansiedade de separação: fale com o vet.'],
+    ['late', 'Latidos demais', 7, ['Descubra o motivo: tédio, medo, alerta ou pedido de atenção.', 'Não grite junto: para ele, você está latindo também.', 'Recompense os momentos de silêncio e gaste energia com passeios e brincadeiras.'], 'Cão cansado e com a cabeça ocupada late bem menos.'],
+    ['visitas', 'Não pular nas visitas', 5, ['Pulou? Vire de costas e cruze os braços.', 'As 4 patas no chão? Aí sim, carinho e atenção.', 'Peça "senta" quando alguém chegar.'], 'Combine com as visitas para todos fazerem igual.'],
+  ] },
+  { id: 'gato', sp: ['Gato'], icon: '🐱', title: 'Gatos: convivência feliz', lessons: [
+    ['areia', 'Caixa de areia sem problemas', 5, ['Tenha uma caixa por gato, mais uma extra.', 'Retire as fezes todo dia e troque toda a areia regularmente.', 'Deixe em lugar calmo, longe da comida e da água.'], 'Xixi fora da caixa pode ser doença (como cistite): procure o vet antes de tudo.'],
+    ['arranha', 'Arranhar o arranhador, não o sofá', 5, ['Coloque arranhadores perto do sofá e onde ele dorme. Arranhar é natural e necessário.', 'Esfregue erva-de-gato ou brinque com uma varinha perto do arranhador.', 'Cubra o sofá por um tempo com manta ou fita dupla face.'], 'Prefira arranhadores altos e firmes, que não balançam.'],
+    ['brinca', 'Brincadeira diária', 10, ['Use varinha e imite uma presa: esconda, corra, pare.', 'Deixe ele pegar a "presa" no final.', 'Dê a comida logo depois: caçar, pegar, comer, dormir.'], '2 sessões de 10 minutos por dia reduzem arranhões, mordidas e travessuras à noite.'],
+    ['mao', 'Morder ou arranhar a mão', 5, ['Nunca brinque com as mãos: use brinquedos.', 'Atacou a mão? Fique parado e pare a brincadeira.', 'Observe a cauda batendo e as orelhas para trás: é hora de parar o carinho.'], 'Muitos gatos gostam de carinho só na cabeça e nas bochechas.'],
+    ['caixa', 'Caixa de transporte sem estresse', 7, ['Deixe a caixa aberta em casa, com manta e petiscos dentro.', 'Dê refeições perto e depois dentro dela.', 'Feche a porta por poucos segundos e aumente aos poucos.'], 'Assim a ida ao vet deixa de ser um susto.'],
+    ['unha', 'Cortar unhas e escovar', 7, ['Toque as patinhas no carinho do dia a dia e recompense.', 'Corte só a ponta branca, uma ou duas unhas por vez.', 'Escove com sessões curtas, quando ele estiver calmo.'], 'Na dúvida de onde cortar, peça para o vet mostrar.'],
+    ['novo', 'Apresentar um gato novo', 15, ['Deixe o novo num cômodo separado, com tudo dele, por alguns dias.', 'Troque cheiros: mantas e brinquedos de um para o outro.', 'Depois, se vejam por uma tela ou porta entreaberta, comendo petisco.'], 'Vá devagar: pode levar semanas. Bufar no começo é normal.'],
+    ['alto', 'Casa boa para gato', 5, ['Ofereça lugares altos: prateleiras, nichos e topo de móveis.', 'Janela com tela para observar a rua.', 'Esconderijos e caminhas em lugares calmos.'], 'Gato que tem para onde subir e se esconder fica bem menos estressado.'],
+  ] },
+  { id: 'coelho', sp: ['Coelho', 'Roedor'], icon: '🐰', title: 'Coelhos e roedores: confiança', lessons: [
+    ['chao', 'Ganhar a confiança', 10, ['Sente no chão e deixe ele vir até você.', 'Ofereça uma folha ou petisco na mão aberta.', 'Evite pegar por cima, como um predador faria.'], 'Paciência: alguns levam semanas para se soltar.'],
+    ['pegar', 'Pegar no colo com segurança', 5, ['Apoie sempre o peito e o bumbum, perto do seu corpo.', 'Fique sentado ou perto do chão: uma queda pode quebrar a coluna.', 'Nunca pegue coelho pelas orelhas.'], 'Muitos coelhos não gostam de colo: carinho no chão também vale.'],
+    ['caixaC', 'Caixa de areia para coelho', 7, ['Coloque a caixa no canto onde ele já costuma fazer.', 'Ponha feno em cima: coelhos comem e fazem ao mesmo tempo.', 'Use areia de papel ou madeira, nunca de gato aglomerante.'], 'A castração ajuda muito a marcar menos território.'],
+    ['roer', 'Roer e cavar sem estrago', 5, ['Ofereça madeira própria, papelão e feno para roer.', 'Uma caixa com papel picado para cavar.', 'Proteja os fios da casa.'], 'Roer é necessário: os dentes crescem a vida toda.'],
+  ] },
+  { id: 'ave', sp: ['Ave'], icon: '🐦', title: 'Aves: convivência', lessons: [
+    ['dedo', 'Subir no dedo', 7, ['Encoste o dedo de leve na barriga, logo acima das patas, e diga "sobe".', 'Subiu? Elogie e dê um petisco (semente preferida).', 'Treine perto da gaiola, em sessões curtas.'], 'Se ela morder, mexa o dedo devagar, sem puxar rápido.'],
+    ['grito', 'Gritos demais', 7, ['Não responda ao grito (nem para brigar).', 'Dê atenção quando ela fizer sons tranquilos.', 'Mantenha horários fixos de luz e escuro (umas 10 a 12 horas de sono).'], 'Tédio é a causa mais comum: brinquedos e companhia ajudam.'],
+    ['forragear', 'Brincar de procurar comida', 5, ['Esconda sementes em papel amassado ou rolo de papelão.', 'Comece fácil e dificulte aos poucos.', 'Troque os brinquedos de lugar toda semana.'], 'Na natureza, aves passam horas procurando comida.'],
+  ] },
+];
+const trainDone = () => state.settings.trainDone || (state.settings.trainDone = {});
+const trailsFor = () => TRAILS.filter((t) => !t.sp || hasSp(...t.sp));
+function renderComportamento(tid, lid) {
+  const t = TRAILS.find((x) => x.id === tid);
+  if (t && lid) return renderLesson(t, lid);
+  if (t) {
+    setChrome(t.title, 'comportamento');
+    const done = trainDone();
+    view.innerHTML = `<div class="list">${t.lessons.map(([id, title, min], i) => { const ok = done[t.id + '.' + id];
+      return `<div class="item" data-lesson="${id}"><div class="ico ${ok ? 'c3' : 'c' + ((i % 6) + 1)}">${ok ? '✓' : i + 1}</div><div class="body"><div class="t">${esc(title)}</div>
+        <div class="s">${min} min${ok ? ' · concluída em ' + fmtD(ok) : ''}</div></div><div class="right">›</div></div>`; }).join('')}</div>`;
+    view.querySelectorAll('[data-lesson]').forEach((el) => (el.onclick = () => go(`comportamento/${t.id}/${el.dataset.lesson}`)));
+    return;
+  }
+  setChrome('Adestramento e comportamento', 'pets');
+  const done = trainDone();
+  view.innerHTML = `<p class="muted small" style="margin-top:0">Trilhas curtas, com reforço positivo. Faça uma lição por vez e marque quando o seu pet aprender.</p>
+    <div class="list">${trailsFor().map((t) => { const n = t.lessons.filter(([id]) => done[t.id + '.' + id]).length, pct = Math.round((n / t.lessons.length) * 100);
+      return `<div class="item" data-trail="${t.id}"><div class="ico c4">${t.icon}</div><div class="body"><div class="t">${esc(t.title)}</div>
+        <div class="s">${n} de ${t.lessons.length} lições</div><div class="bar-wrap" style="margin-top:6px"><div class="bar" style="width:${pct}%"></div></div></div><div class="right">›</div></div>`; }).join('')}</div>
+    <p class="muted small">Orientações gerais. Medo, agressividade ou mudança de comportamento de repente pedem uma consulta com o veterinário ou um adestrador.</p>`;
+  view.querySelectorAll('[data-trail]').forEach((el) => (el.onclick = () => go('comportamento/' + el.dataset.trail)));
+}
+function renderLesson(t, lid) {
+  const i = t.lessons.findIndex((l) => l[0] === lid); if (i < 0) return renderComportamento(t.id);
+  const [id, title, min, steps, tip] = t.lessons[i], key = t.id + '.' + id, ok = trainDone()[key], next = t.lessons[i + 1];
+  setChrome(title, 'comportamento/' + t.id);
+  view.innerHTML = `<div class="card"><div class="small muted">${esc(t.title)} · lição ${i + 1} de ${t.lessons.length} · ${min} min</div>
+      <ol class="steps">${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="tipbox">💡 ${esc(tip)}</div></div>
+    <div class="row" style="margin-top:12px"><button class="btn ${ok ? '' : 'primary'}" id="lDone">${ok ? '↩️ Desmarcar' : '✓ Ele aprendeu!'}</button>
+      ${next ? `<button class="btn" id="lNext">Próxima: ${esc(next[1])} ›</button>` : ''}</div>`;
+  $('#lDone').onclick = async () => { const d = trainDone(); if (d[key]) delete d[key]; else d[key] = today(); await save(); toast(d[key] ? 'Muito bem! 🎉' : 'Desmarcada'); renderLesson(t, lid); };
+  if (next) $('#lNext').onclick = () => go(`comportamento/${t.id}/${next[0]}`);
+}
+EXTRA_ROUTES.comportamento = (tid, lid) => renderComportamento(tid, lid);
+
+/* ---------- Respiração em repouso (contador) e água por dia ---------- */
+const catDog = (p) => isCat(p) || isDog(p);
+function respLevel(p, rpm) {
+  if (!catDog(p)) return null;
+  return rpm > 40 ? { k: 'bad', t: 'Alta: procure o veterinário' } : rpm > 30 ? { k: 'warn', t: 'Acima do normal: conte de novo e avise o vet se repetir' } : { k: 'good', t: 'Normal (abaixo de 30)' };
+}
+const waterDay = (id, d) => state.records.filter((r) => r.type === 'agua' && r.petId === id && r.date === d).reduce((s, r) => s + (Number(r.ml) || 0), 0);
+function homeHealthHTML(id) {
+  const p = petById(id), rs = recsOf(id, 'resp').filter((r) => r.rpm);
+  const last = rs[0], lv = last && respLevel(p, Number(last.rpm));
+  const kg = lastKg(p), ref = kg ? Math.round(kg * 50) : null;
+  const days = [...Array(7)].map((_, i) => addDays(today(), i - 6)), vals = days.map((d) => waterDay(id, d)), max = Math.max(...vals, ref || 0, 1);
+  return `<div class="hh-grid">
+    <div class="card hh"><b>🫁 Respiração em repouso</b>
+      ${last ? `<div class="hh-v">${last.rpm}<small> /min</small></div><div class="small muted">${fmtD(last.date)}${last.time ? ' ' + last.time : ''}</div>${lv ? `<span class="badge ${lv.k}">${lv.t}</span>` : ''}`
+        : `<div class="small muted" style="margin:6px 0">Conte com ele dormindo ou bem relaxado. O vet costuma pedir para gatos e cães com problema no coração.</div>`}
+      ${rs.length > 1 ? `<div class="small muted" style="margin-top:4px">Antes: ${rs.slice(1, 5).map((r) => r.rpm).join(', ')}</div>` : ''}
+      <button class="btn sm primary" data-breath style="margin-top:8px">⏱️ Contar agora</button></div>
+    <div class="card hh"><b>💧 Água hoje</b><div class="hh-v">${vals[6]}<small> ml</small></div>
+      ${ref ? `<div class="small muted">Referência: uns ${ref} ml/dia (com a água da comida úmida)</div>` : ''}
+      <div class="wbars">${vals.map((v, i) => `<div class="wb" title="${fmtD(days[i])}: ${v} ml"><div style="height:${Math.round((v / max) * 100)}%"></div><span>${'DSTQQSS'[parseD(days[i]).getDay()]}</span></div>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-water="50">+50</button><button class="btn sm" data-water="100">+100</button><button class="btn sm" data-water="0">Outro</button></div></div>
+  </div>`;
+}
+function bindHomeHealth(root, id) {
+  const b = root.querySelector('[data-breath]'); if (b) b.onclick = () => openBreathCounter(id);
+  root.querySelectorAll('[data-water]').forEach((x) => (x.onclick = async () => {
+    const ml = Number(x.dataset.water);
+    if (!ml) return openRecordForm({ type: 'agua', petId: id });
+    const r = state.records.find((r) => r.type === 'agua' && r.petId === id && r.date === today());
+    if (r) r.ml = (Number(r.ml) || 0) + ml; else state.records.push({ id: uid(), type: 'agua', petId: id, created: Date.now(), date: today(), ml });
+    await save(); toast(`+${ml} ml 💧 Hoje: ${waterDay(id, today())} ml`); render();
+  }));
+}
+function openBreathCounter(petId) {
+  let pid = petId || (state.pets.length === 1 ? state.pets[0].id : null), secs = 30, n = 0, t0 = 0, timer = null, result = null;
+  openModal({
+    title: '🫁 Contar respiração', saveLabel: 'Salvar',
+    body: `${!petId && state.pets.length > 1 ? `<div class="field"><label>Qual pet?</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) => `<label class="chip"><input type="radio" name="bpet" value="${p.id}" hidden>${petIcon(p)} ${esc(p.name)}</label>`).join('')}</div></div>` : ''}
+      <p class="small muted" style="margin-top:0">Com ele dormindo ou bem relaxado, toque no botão cada vez que o peito <b>sobe e desce</b> (isso é uma respiração).</p>
+      <div class="field"><label>Tempo</label><div class="chips">${[15, 30, 60].map((x) => `<label class="chip ${x === 30 ? 'active' : ''}"><input type="radio" name="bsecs" value="${x}" ${x === 30 ? 'checked' : ''} hidden>${x} segundos</label>`).join('')}</div></div>
+      <button type="button" class="breath-btn" id="bTap"><span id="bN">Toque para começar</span><small id="bT"></small></button>
+      <div id="bRes" class="breath-res"></div>`,
+    onOpen: () => {
+      const chips = (name, cb) => document.querySelectorAll(`#modalBody input[name="${name}"]`).forEach((r) => (r.onchange = () => { document.querySelectorAll(`#modalBody input[name="${name}"]`).forEach((o) => o.parentElement.classList.toggle('active', o.checked)); cb(r.value); }));
+      chips('bpet', (v) => (pid = v)); chips('bsecs', (v) => { if (!timer) secs = Number(v); });
+      const finish = () => {
+        clearInterval(timer); timer = null; result = Math.round(n * (60 / secs));
+        const lv = respLevel(petById(pid), result);
+        $('#bN').textContent = `${result} por minuto`; $('#bT').textContent = `${n} respirações em ${secs} s`;
+        $('#bRes').innerHTML = (lv ? `<span class="badge ${lv.k}">${lv.t}</span>` : '') + `<div class="small muted" style="margin-top:6px">Toque em Salvar para guardar, ou no botão para contar de novo.</div>`;
+        $('#bTap').classList.add('done');
+      };
+      $('#bTap').onclick = () => {
+        if (!pid) { toast('Escolha o pet primeiro'); return; }
+        if (!timer) { n = 0; result = null; t0 = Date.now(); $('#bRes').innerHTML = ''; $('#bTap').classList.remove('done');
+          timer = setInterval(() => { const left = Math.max(0, secs - Math.floor((Date.now() - t0) / 1000)); $('#bT').textContent = `faltam ${left} s`; if (left <= 0) finish(); }, 200);
+          $('#bN').textContent = '0'; $('#bT').textContent = `faltam ${secs} s`; if (navigator.vibrate) navigator.vibrate(30); return; }
+        n++; $('#bN').textContent = String(n); if (navigator.vibrate) navigator.vibrate(15);
+      };
+    },
+    onSave: async () => {
+      if (timer) { toast('Espere o tempo acabar'); return false; }
+      if (result == null || !pid) { toast('Faça a contagem primeiro'); return false; }
+      state.records.push({ id: uid(), type: 'resp', petId: pid, created: Date.now(), date: today(), time: nowHM(), rpm: result, secs });
+      await save(); toast('Respiração salva 🫁'); render();
+    },
+  });
+  modal.addEventListener('close', () => { clearInterval(timer); timer = null; }, { once: true });
+}
+{ const _orf = openRecordForm; openRecordForm = function (rec) { if (rec && rec.type === 'resp' && !rec.id) return openBreathCounter(rec.petId); return _orf(rec); }; }

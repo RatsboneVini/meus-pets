@@ -243,7 +243,7 @@ const TYPES = {
 const KIND_ICON = { Vermífugo: '🪱', 'Antipulgas / carrapatos': '🐜', Banho: '🛁', Tosa: '✂️', Unhas: '💅', Dentes: '🦷', Ouvidos: '👂',
   Consulta: '🩺', Exame: '🧪', Doença: '🤒', Alergia: '🤧', Sintoma: '⚠️', Cirurgia: '🏥', Internação: '🏥' };
 const recIcon = (r) => KIND_ICON[r.kind] || TYPES[r.type].icon;
-const TYPE_PH = { peso: 'scales', vacina: 'syringe', remedio: 'pill', alimentacao: 'bowl-food', saude: 'stethoscope', cuidado: 'bathtub', evento: 'calendar-dots', despesa: 'wallet', documento: 'folder-simple', nota: 'note-pencil', diario: 'notebook', foto: 'camera' };
+const TYPE_PH = { resp: 'wind', agua: 'drop', peso: 'scales', vacina: 'syringe', remedio: 'pill', alimentacao: 'bowl-food', saude: 'stethoscope', cuidado: 'bathtub', evento: 'calendar-dots', despesa: 'wallet', documento: 'folder-simple', nota: 'note-pencil', diario: 'notebook', foto: 'camera' };
 const KIND_PH = { Vermífugo: 'bug', 'Antipulgas / carrapatos': 'bug-beetle', Banho: 'bathtub', Tosa: 'scissors', Unhas: 'paw-print', Dentes: 'tooth', Ouvidos: 'ear',
   Consulta: 'stethoscope', Exame: 'test-tube', Doença: 'thermometer', Alergia: 'flower', Sintoma: 'warning-circle', Cirurgia: 'first-aid', Internação: 'first-aid-kit' };
 const SPECIES_PH = { Cachorro: 'dog', Gato: 'cat', Ave: 'bird', Coelho: 'rabbit', Peixe: 'fish', Roedor: 'hamster', Réptil: 'lizard', Tartaruga: 'turtle' };
@@ -1225,6 +1225,7 @@ function renderConfig() {
   <div class="card stack"><p class="small muted" style="margin:0">O app avisa dos lembretes do dia quando é aberto. Para receber alarmes mesmo com o app fechado,
     use "Enviar lembretes para o calendário" na Agenda: eles vão para o calendário do seu celular (Google Agenda / Apple Calendário).</p>
     <div class="row"><button class="btn" id="notif">🔔 Ativar avisos</button><button class="btn" id="ics">📲 Enviar ao calendário</button></div></div>
+  ${typeof diarySettingsHTML === 'function' ? diarySettingsHTML() : ''}
   <h2>Aparência</h2>
   <div class="chips">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="chip ${theme === k ? 'active' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
   <h2>Instalar no celular ou computador</h2>
@@ -1237,7 +1238,7 @@ function renderConfig() {
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
   <p class="muted small" style="margin-top:24px">Meus Pets · versão 1.0 · funciona offline</p>`;
-  bindDriveSection(); bindSpeciesSettings();
+  bindDriveSection(); bindSpeciesSettings(); if (typeof bindDiarySettings === 'function') bindDiarySettings();
   $('#talk').onclick = openFeedback;
   $('#exp').onclick = exportBackup;
   $('#imp').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
@@ -1978,7 +1979,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v38';
+const APP_VER = 'v39';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

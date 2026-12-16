@@ -434,3 +434,21 @@ body.welcoming .tabbar, body.welcoming #emergBtn, body.welcoming #searchBtn { di
 .sf-sec { margin-top: 8px; } .sf-t { font-weight: 700; font-size: .92rem; }
 .sf-sec ul.tight { margin: 2px 0 0; padding-left: 18px; font-size: .92rem; }
 @media print { .sitter .card { break-inside: avoid; box-shadow: none; border: 1px solid #ddd; } }
+ol.steps { margin: 10px 0; padding-left: 22px; } ol.steps li { margin: 8px 0; line-height: 1.45; }
+.tipbox { background: var(--p5); border-radius: 14px; padding: 10px 12px; font-size: .92rem; }
+.item .bar-wrap { height: 6px; }
+/* Respiração e água */
+.hh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.hh { display: flex; flex-direction: column; gap: 2px; }
+.hh-v { font-size: 1.8rem; font-weight: 800; color: var(--ink); line-height: 1.1; margin-top: 6px; } .hh-v small { font-size: .9rem; font-weight: 600; color: var(--muted); }
+.hh .badge { align-self: flex-start; margin-top: 4px; white-space: normal; }
+.wbars { display: flex; gap: 4px; align-items: flex-end; height: 56px; margin-top: 8px; }
+.wb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.wb > div { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--p2), #8ec5f0); }
+.wb span { font-size: .65rem; color: var(--muted); }
+.breath-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 190px; height: 190px; margin: 12px auto; border-radius: 50%;
+  border: 0; background: radial-gradient(circle at 35% 30%, #fff, var(--p2)); box-shadow: var(--shadow), inset 0 0 0 6px #fff; font: inherit; color: var(--ink); cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.breath-btn:active { transform: scale(.96); } .breath-btn span { font-size: 1.6rem; font-weight: 800; } .breath-btn small { color: var(--muted); margin-top: 4px; }
+.breath-btn.done { background: radial-gradient(circle at 35% 30%, #fff, var(--p3)); }
+.breath-res { text-align: center; }
+.badge.warn { white-space: normal; }
