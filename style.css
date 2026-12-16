@@ -201,3 +201,33 @@ a.btn.primary { color: var(--btn-ink); }
 h2.month { position: sticky; top: 56px; background: var(--bg); padding: 6px 0; z-index: 2; }
 .timeline { border-left: 3px solid var(--p1); padding-left: 10px; margin-left: 6px; }
 .chart.big .lbl { font-size: 13px; }
+/* Carteira de vacinação */
+.carteira { background: var(--card); border-radius: 22px; overflow: hidden; border: 1px solid var(--line); padding-bottom: 14px; }
+.carteira .ch { background: var(--btn); color: var(--btn-ink); padding: 16px 18px; }
+.carteira .ct-title { font-weight: 800; font-size: 1.3rem; }
+.carteira .cp { display: flex; gap: 14px; align-items: center; padding: 16px 18px 4px; }
+.carteira .cp h2 { margin: 0 0 6px; }
+.carteira .cinfo { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: .88rem; color: var(--muted); }
+.carteira h3 { color: var(--brand); margin: 16px 18px 6px; font-size: 1.05rem; }
+.carteira > .muted { padding: 0 18px; }
+.carteira > p { padding: 0 18px; }
+table.ct { width: calc(100% - 24px); margin: 0 12px; border-collapse: collapse; font-size: .85rem; }
+table.ct th { background: #ffe5ec; color: var(--btn-ink); text-align: left; padding: 6px; font-weight: 800; }
+table.ct td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.ct .late { color: #c0392b; font-weight: 700; }
+@media print {
+  .topbar, .tabbar, .fab, .noprint, .toast { display: none !important; }
+  body { background: #fff; } main { padding: 0 !important; }
+  .carteira { border: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.carteira .tw { overflow-x: auto; }
+.carteira > p.small { padding: 0 18px; }
+@media (max-width: 480px) { .carteira .cinfo { grid-template-columns: 1fr; } }
+@media print {
+  .carteira .tw { overflow: visible; }
+  table.ct { font-size: 10pt; } table.ct tr { break-inside: avoid; } .carteira h3 { break-after: avoid; }
+  .carteira .cinfo { grid-template-columns: 1fr 1fr !important; }
+}
+table.ct td:first-child, table.ct td:last-child, table.ct th { white-space: nowrap; }
+@media (max-width: 480px) { table.ct .hide-sm { display: none; } }
+@media print { #toast, .toast { display: none !important; } table.ct .hide-sm { display: table-cell !important; } }

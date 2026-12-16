@@ -219,7 +219,7 @@ function reminders() {
     const pet = petById(r.petId);
     if (!pet) continue;
     if (r.type === 'evento' && r.date) out.push({ r, pet, when: r.date });
-    else if (r.nextDate) out.push({ r, pet, when: r.nextDate });
+    else if (r.nextDate && !((r.type === 'vacina' || r.type === 'cuidado') && doneLater(r))) out.push({ r, pet, when: r.nextDate });
   }
   return out.sort((a, b) => a.when.localeCompare(b.when));
 }
@@ -254,6 +254,8 @@ function render() {
   else if (route === 'estoque') renderEstoque();
   else if (route === 'contatos') renderContatos();
   else if (route === 'pesos') renderPesos();
+  else if (route === 'carteira' && petById(args[0])) renderCarteira(args[0]);
+  else if (route === 'historico' && petById(args[0])) renderHistorico(args[0]);
   else renderHome();
   window.scrollTo(0, 0);
 }
@@ -355,11 +357,15 @@ function renderPet(id, tab) {
   let html = `<div class="pet-head">${avatarHTML(p, 'lg')}<div class="info"><h2>${esc(p.name)}</h2>
     <div class="muted">${esc([p.species, p.breed, p.sex].filter(Boolean).join(' · '))}</div>
     ${p.birth ? `<div class="muted small">${esc(age(p.birth))} · nasceu em ${fmtD(p.birth)}</div>` : ''}</div>
-    <button class="btn sm" id="editPet">Editar</button></div>`;
+    <button class="btn sm" id="editPet">Editar</button></div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" id="goCart" style="flex:1">🪪 Carteira de vacinação</button>
+    <button class="btn primary" id="goHist" style="flex:1">📄 Histórico em PDF</button></div>`;
   html += `<div class="tabs">${PET_TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`;
   html += `<div id="tabBody"></div>`;
   view.innerHTML = html;
   $('#editPet').onclick = () => openPetForm(p);
+  $('#goCart').onclick = () => go('carteira/' + id);
+  $('#goHist').onclick = () => go('historico/' + id);
   view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => history.replaceState(null, '', `#pet/${id}/${b.dataset.tab}`) || renderPet(id, b.dataset.tab)));
   const body = $('#tabBody');
   view.querySelector('.tabs .active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -453,6 +459,161 @@ function petSummary(p) {
   h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
   return h;
 }
+
+/* ---------- Carteira de vacinação digital ---------- */
+function carteiraData(p) {
+  const asc = (l) => l.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const vac = asc(recsOf(p.id, 'vacina'));
+  const verm = asc(recsOf(p.id, 'cuidado').filter((r) => r.kind === 'Vermífugo'));
+  const pulga = asc(recsOf(p.id, 'cuidado').filter((r) => r.kind === 'Antipulgas / carrapatos'));
+  const castr = p.neutered ? 'Sim' + (p.neuterDate ? ` (${fmtD(p.neuterDate)})` : '') : (p.neutered === false ? 'Não' : '');
+  const info = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Nascimento', p.birth ? fmtD(p.birth) : ''],
+    ['Pelagem', p.color], ['Microchip', p.chip], ['Castrado(a)', castr], ['Tipo sanguíneo', p.blood]].filter((x) => x[1]);
+  return { vac, verm, pulga, info };
+}
+/* Já existe uma dose/aplicação posterior do mesmo tipo? Então a "próxima" já foi feita */
+function doneLater(r) {
+  return state.records.some((o) => o !== r && o.petId === r.petId && o.type === r.type && (o.kind || '') === (r.kind || '')
+    && (r.type !== 'vacina' || (o.name || '').trim().toLowerCase() === (r.name || '').trim().toLowerCase()) && (o.date || '') > (r.date || ''));
+}
+function renderCarteira(id) {
+  const p = petById(id);
+  setChrome('Carteira de vacinação', 'pet/' + id + '/vacina');
+  const { vac, verm, pulga, info } = carteiraData(p);
+  const nx = (r) => !r.nextDate ? '—' : doneLater(r) ? `<span class="muted">${fmtD(r.nextDate)} ✓</span>` : `<span class="${r.nextDate < today() ? 'late' : ''}">${fmtD(r.nextDate)}</span>`;
+  const table = (title, list, cols) => `<h3>${title}</h3>` + (list.length
+    ? `<div class="tw"><table class="ct"><thead><tr>${cols.map((c) => `<th class="${c[2] || ''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr>${cols.map((c) => `<td class="${c[2] || ''}">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : `<p class="muted small">Nenhum registro ainda.</p>`);
+  view.innerHTML = `<div class="carteira" id="carteira">
+    <div class="ch"><div class="ct-title">🐾 Carteira de Vacinação</div><div class="small">Meus Pets</div></div>
+    <div class="cp">${avatarHTML(p, 'lg')}<div><h2>${esc(p.name)}</h2>
+      <div class="cinfo">${info.map(([k, v]) => `<div><b>${k}:</b> ${esc(v)}</div>`).join('')}</div></div></div>
+    ${table('💉 Vacinas', vac, [['Data', (r) => fmtD(r.date)], ['Vacina', (r) => esc(r.name)], ['Lote', (r) => esc(r.lote || '—')], ['Veterinário', (r) => esc(r.vet || '—'), 'hide-sm'], ['Próx. dose', nx]])}
+    ${table('🪱 Vermífugos', verm, [['Data', (r) => fmtD(r.date)], ['Produto', (r) => esc(r.name || '—')], ['Próxima', nx]])}
+    ${table('🐜 Antipulgas / carrapatos', pulga, [['Data', (r) => fmtD(r.date)], ['Produto', (r) => esc(r.name || '—')], ['Próxima', nx]])}
+    <div class="muted small" style="margin-top:10px">Emitida em ${fmtD(today())}</div>
+  </div>
+  <div class="row noprint" style="margin-top:14px;gap:8px;flex-wrap:wrap">
+    <button class="btn primary" id="cShare">📤 Compartilhar imagem</button>
+    <button class="btn" id="cPrint">📄 Salvar PDF / imprimir</button>
+    <button class="btn" id="cAdd">+ Vacina</button>
+  </div>
+  <p class="muted small noprint">A imagem pode ser enviada no WhatsApp ou mostrada no veterinário. Para PDF, escolha "Salvar como PDF" na tela de impressão.</p>`;
+  $('#cPrint').onclick = () => { const t = document.title; document.title = `Carteira de vacinacao ${p.name}`; window.print(); setTimeout(() => (document.title = t), 1000); };
+  $('#cAdd').onclick = () => openRecordForm({ type: 'vacina', petId: id });
+  $('#cShare').onclick = () => shareCarteira(p);
+}
+async function carteiraCanvas(p) {
+  const { vac, verm, pulga, info } = carteiraData(p);
+  const W = 1080, pad = 48, S = 2;
+  const sections = [['Vacinas', vac, true], ['Vermífugos', verm, false], ['Antipulgas / carrapatos', pulga, false]];
+  const rowH = 58;
+  let H = 200 + 260 + Math.ceil(info.length / 2) * 0 + 40;
+  sections.forEach(([, l]) => (H += 90 + Math.max(l.length, 1) * rowH + 20));
+  H += 80;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const font = (w, sz) => (g.font = `${w} ${sz}px Nunito, system-ui, sans-serif`);
+  g.fillStyle = '#fff7fa'; g.fillRect(0, 0, W, H);
+  const rr = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+  rr(0, 0, W, 170, 0, '#ffc8dd');
+  g.fillStyle = '#6b2f4e'; font(800, 54); g.fillText('🐾 Carteira de Vacinação', pad, 95);
+  font(600, 28); g.fillText('Meus Pets · emitida em ' + fmtD(today()), pad, 140);
+  let y = 200;
+  rr(pad, y, W - pad * 2, 240, 28, '#ffffff');
+  // foto
+  const cx = pad + 120, cy = y + 120, rad = 90;
+  g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.fillStyle = '#ffe5ec'; g.fill(); g.clip();
+  if (p.photo) { const img = new Image(); img.src = p.photo; await img.decode().catch(() => {}); if (img.width) { const k = Math.max(rad * 2 / img.width, rad * 2 / img.height); g.drawImage(img, cx - img.width * k / 2, cy - img.height * k / 2, img.width * k, img.height * k); } }
+  else { font(400, 100); g.textAlign = 'center'; g.fillText(petIcon(p), cx, cy + 35); g.textAlign = 'left'; }
+  g.restore();
+  const tx = pad + 250;
+  g.fillStyle = '#3d2a35'; font(800, 48); g.fillText(p.name, tx, y + 70);
+  font(500, 25);
+  info.slice(0, 8).forEach(([k, v], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const t = `${k}: ${v}`;
+    g.fillStyle = '#6d5a66'; g.fillText(t.length > 30 ? t.slice(0, 29) + '…' : t, tx + col * 370, y + 115 + row * 34);
+  });
+  y += 270;
+  for (const [title, list, isVac] of sections) {
+    g.fillStyle = '#d9659a'; font(800, 36); g.fillText(title, pad, y + 40); y += 60;
+    const cols = isVac ? [['Data', 0], ['Vacina', 170], ['Lote', 520], ['Próx. dose', 760]] : [['Data', 0], ['Produto', 170], ['Próxima', 760]];
+    rr(pad, y, W - pad * 2, 44, 12, '#ffe5ec');
+    g.fillStyle = '#6b2f4e'; font(800, 24); cols.forEach(([h, x]) => g.fillText(h, pad + 18 + x, y + 30)); y += 50;
+    if (!list.length) { g.fillStyle = '#9a8792'; font(500, 24); g.fillText('Nenhum registro ainda.', pad + 18, y + 34); y += rowH; }
+    list.forEach((r, i) => {
+      if (i % 2) rr(pad, y, W - pad * 2, rowH - 4, 10, '#ffffff');
+      const cut = (t, n) => (t && t.length > n ? t.slice(0, n - 1) + '…' : t || '—');
+      const vals = isVac ? [fmtD(r.date), cut(r.name, 22), cut(r.lote, 14), r.nextDate ? fmtD(r.nextDate) : '—'] : [fmtD(r.date), cut(r.name, 36), r.nextDate ? fmtD(r.nextDate) : '—'];
+      font(600, 25);
+      const dl = doneLater(r); if (dl && r.nextDate) vals[vals.length - 1] += ' ✓';
+      vals.forEach((v, j) => { g.fillStyle = j === vals.length - 1 && r.nextDate ? (dl ? '#9a8792' : r.nextDate < today() ? '#c0392b' : '#3d2a35') : '#3d2a35'; g.fillText(v, pad + 18 + cols[j][1], y + 36); });
+      y += rowH;
+    });
+    y += 30;
+  }
+  return c;
+}
+async function shareCarteira(p) {
+  try {
+    await document.fonts?.ready;
+    const c = await carteiraCanvas(p);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    const name = `carteira-vacinacao-${p.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-')}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Carteira de vacinação · ' + p.name }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('Imagem salva 🐾');
+  } catch (e) { if (e.name !== 'AbortError') toast('Não consegui gerar a imagem'); }
+}
+
+/* ---------- Histórico completo (ficha + todos os registros) para PDF ---------- */
+const histUI = { from: '' };
+function renderHistorico(id) {
+  const p = petById(id);
+  setChrome('Histórico completo', 'pet/' + id);
+  const inP = (r) => !histUI.from || (r.date || '') >= histUI.from;
+  const asc = (l) => l.filter(inP).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const rs = (t) => asc(recsOf(p.id, t));
+  const castr = p.neutered ? 'Sim' + (p.neuterDate ? ` (${fmtD(p.neuterDate)})` : '') : (p.neutered === false ? 'Não' : '');
+  const lastW = recsOf(p.id, 'peso')[0];
+  const info = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Nascimento', p.birth ? `${fmtD(p.birth)} (${age(p.birth)})` : ''],
+    ['Pelagem / cor', p.color], ['Microchip', p.chip], ['Castrado(a)', castr], ['Tipo sanguíneo', p.blood],
+    ['Peso atual', lastW ? `${String(lastW.kg).replace('.', ',')} kg (${fmtD(lastW.date)})` : ''], ['Peso ideal', p.idealWeight ? p.idealWeight + ' kg' : ''],
+    ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone]].filter((x) => x[1]);
+  const e = (v) => esc(v || '—');
+  const nx = (r) => !r.nextDate ? '—' : doneLater(r) ? `${fmtD(r.nextDate)} ✓` : `<span class="${r.nextDate < today() ? 'late' : ''}">${fmtD(r.nextDate)}</span>`;
+  const table = (title, list, cols) => !list.length ? '' : `<h3>${title} <span class="badge">${list.length}</span></h3><div class="tw"><table class="ct"><thead><tr>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr></thead>
+    <tbody>${list.map((r) => `<tr>${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const obs = (r) => esc(r.notes || '');
+  const sections = [
+    table('🩺 Saúde (consultas, exames, doenças, alergias)', rs('saude'), [['Data', (r) => fmtD(r.date)], ['Tipo', (r) => e(r.kind)], ['Descrição', (r) => e(r.name)], ['Veterinário', (r) => e(r.vet)], ['Retorno', nx], ['Obs.', obs]]),
+    table('💉 Vacinas', rs('vacina'), [['Data', (r) => fmtD(r.date)], ['Vacina', (r) => e(r.name)], ['Lote', (r) => e(r.lote)], ['Veterinário', (r) => e(r.vet)], ['Próx. dose', nx]]),
+    table('💊 Medicamentos', rs('remedio'), [['Início', (r) => fmtD(r.date)], ['Medicamento', (r) => e(r.name)], ['Dosagem', (r) => e(r.dose)], ['Frequência', (r) => e(r.freq)], ['Duração', (r) => r.days ? r.days + ' dias' : 'contínuo'], ['Motivo', (r) => e(r.reason)]]),
+    table('🛁 Cuidados (vermífugo, antipulgas, banho…)', rs('cuidado'), [['Data', (r) => fmtD(r.date)], ['Tipo', (r) => e(r.kind)], ['Produto / local', (r) => e(r.name)], ['Próxima', nx]]),
+    table('⚖️ Peso', rs('peso'), [['Data', (r) => fmtD(r.date)], ['Peso', (r) => String(r.kg).replace('.', ',') + ' kg'], ['Obs.', obs]]),
+    table('🥣 Alimentação', rs('alimentacao'), [['Desde', (r) => fmtD(r.date)], ['Marca', (r) => e(r.brand)], ['Tipo', (r) => e(r.kind)], ['Sabor', (r) => e(r.flavor)], ['Quantidade', (r) => e(r.amount)]]),
+    table('📝 Observações', rs('nota'), [['Data', (r) => fmtD(r.date)], ['Título', (r) => e(r.name)], ['Observação', obs]]),
+    table('📁 Documentos guardados no app', rs('documento'), [['Data', (r) => fmtD(r.date)], ['Tipo', (r) => e(r.kind)], ['Título', (r) => e(r.name)], ['Arquivos', (r) => recFiles(r).length]]),
+  ].join('');
+  const periods = [['', 'Tudo'], [addMonths(-12), 'Último ano'], [addMonths(-6), '6 meses'], [addMonths(-3), '3 meses']];
+  view.innerHTML = `<div class="chips noprint" style="margin-bottom:10px">${periods.map(([v, l]) => `<button class="chip ${histUI.from === v ? 'active' : ''}" data-from="${v}">${l}</button>`).join('')}</div>
+  <div class="carteira">
+    <div class="ch"><div class="ct-title">🐾 Histórico de saúde · ${esc(p.name)}</div><div class="small">Meus Pets · emitido em ${fmtD(today())}${histUI.from ? ` · registros desde ${fmtD(histUI.from)}` : ''}</div></div>
+    <div class="cp">${avatarHTML(p, 'lg')}<div><h2>${esc(p.name)}</h2><div class="cinfo">${info.map(([k, v]) => `<div><b>${k}:</b> ${esc(v)}</div>`).join('')}</div></div></div>
+    ${p.notes ? `<h3>Observações gerais</h3><p class="small">${esc(p.notes)}</p>` : ''}
+    ${sections || '<p class="muted">Nenhum registro nesse período.</p>'}
+  </div>
+  <div class="row noprint" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="hPrint">📄 Exportar PDF</button>
+    <button class="btn" id="hCart">🪪 Carteira de vacinação</button></div>
+  <p class="muted small noprint">Ao tocar em "Exportar PDF", escolha <b>Salvar como PDF</b> na tela que abrir. Depois é só enviar pelo WhatsApp ou e-mail.</p>`;
+  view.querySelectorAll('[data-from]').forEach((b) => (b.onclick = () => { histUI.from = b.dataset.from; renderHistorico(id); }));
+  $('#hPrint').onclick = () => { const t = document.title; document.title = `Historico ${p.name} ${today()}`; window.print(); setTimeout(() => (document.title = t), 1000); };
+  $('#hCart').onclick = () => go('carteira/' + id);
+}
+function addMonths(n) { const d = new Date(); d.setMonth(d.getMonth() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
 /* ---------- Evolução do peso: vários pets no mesmo gráfico ---------- */
 const LINE_COLORS = ['#d9659a', '#5b9bd5', '#e6a23c', '#4caf7d', '#9b7fd1', '#e0603f', '#2fb3b0', '#b8a019', '#8d6e63', '#3f5fbf', '#a3b84a', '#c04fd0'];
