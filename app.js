@@ -467,7 +467,6 @@ function renderHome() {
     const [id, k, st] = b.dataset.dchip.split('|');
     if (st === 'dada' || st === 'pulada') { setDose(id, k, null); toast('Dose desfeita'); } else { setDose(id, k, new Date().toISOString()); toast('Dose registrada 💊'); }
   }));
-  fab(() => quickAddAny(), 'Novo registro');
 }
 function dayLabel(d) {
   const n = diffDays(d, today());
@@ -1956,7 +1955,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v35';
+const APP_VER = 'v36';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
