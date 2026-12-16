@@ -724,3 +724,33 @@ for (const [k, T] of Object.entries(TYPES)) {
   T.fields[i] = { ...T.fields[i], half: true };
   T.fields.splice(i + 1, 0, { k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', step: '1', ph: '1', half: true });
 }
+
+/* Estoque ligado a remédios e antipulgas: desconta a cada dose dada / aplicação registrada */
+function stockForMed(name) {
+  const n = (name || '').trim().toLowerCase();
+  return state.stock.filter((it) => it.linkMed && it.linkMed.trim().toLowerCase() === n);
+}
+function stockAdjust(it, delta) {
+  const st = stockStatus(it);
+  it.qty = Math.max(0, Math.round((st.left + delta) * 100) / 100); it.updated = today();
+}
+function stockAfterRecord(r) {
+  if (r.type !== 'cuidado') return;
+  for (const it of state.stock.filter((x) => x.linkCare && x.linkCare === r.kind)) stockAdjust(it, -(Number(it.perUse) || 1));
+}
+{
+  const orig = setDose;
+  // eslint-disable-next-line no-global-assign
+  setDose = async function (rid, key, val) {
+    const r = state.records.find((x) => x.id === rid);
+    if (r) {
+      const before = r.doses?.[key], wasGiven = before && before !== 'skip', nowGiven = val && val !== 'skip';
+      if (wasGiven !== nowGiven) for (const it of stockForMed(r.name)) {
+        stockAdjust(it, (nowGiven ? -1 : 1) * (Number(it.perUse) || 1));
+        const st = stockStatus(it);
+        if (nowGiven && st.low) setTimeout(() => toast(`💊 ${r.name}: ${st.out ? 'acabou' : 'restam ' + st.leftLabel}. Hora de comprar`), 900);
+      }
+    }
+    return orig(rid, key, val);
+  };
+}

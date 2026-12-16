@@ -389,8 +389,8 @@ function renderHome() {
     html += soon.length ? reminderList(soon)
       : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
     html += homeMidExtras();
-    const low = state.stock.filter((it) => stockStatus(it).low);
-    if (low.length) html += `<h2>Estoque acabando</h2><div class="list">${low.map(stockItemHTML).join('')}</div>`;
+    const low = state.stock.filter((it) => { const st = stockStatus(it); return st.low || st.expSoon; });
+    if (low.length) html += `<h2>Estoque acabando ou vencendo <button class="btn sm" id="homeShop" style="float:right">🛒 Lista</button></h2><div class="list">${low.map(stockItemHTML).join('')}</div>`;
     html += petsHTML;
     const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
     if (meds.length) {
@@ -407,6 +407,7 @@ function renderHome() {
   bindStock();
   const gb = $('#gBanner'); if (gb) gb.onclick = driveBackupNow;
   const gp = $('#goPesos'); if (gp) gp.onclick = () => go('pesos');
+  const hs = $('#homeShop'); if (hs) hs.onclick = openShopping;
   bindHomeExtras();
   fab(() => openPetForm(), 'Cadastrar pet');
 }
@@ -1112,15 +1113,23 @@ function openContactForm(c) {
 }
 
 /* ---------------- Estoque ---------------- */
-const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Tapete higiênico': '🧻', 'Outro': '📦' };
+const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Antipulgas / vermífugo': '🐜', 'Tapete higiênico': '🧻', 'Outro': '📦' };
+const stockTitle = (it) => (['Outro', 'Medicamento', 'Antipulgas / vermífugo'].includes(it.kind) && it.name && it.name !== it.kind ? it.name : it.kind || it.name);
+const STOCK_UNITS = ['kg', 'g', 'L', 'mL', 'pacotes', 'sachês', 'latas', 'unidades', 'comprimidos', 'pipetas', 'doses'];
+const medNames = () => [...new Set(state.records.filter((r) => r.type === 'remedio' && r.name).map((r) => r.name.trim()))].sort();
 const STOCK_FIELDS = [
   { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(STOCK_KINDS), req: true, half: true },
   { k: 'name', label: 'Produto', t: 'text', half: true },
   BRAND_FIELD,
   { ...RATING_FIELD },
   { k: 'qty', label: 'Quanto tem agora', t: 'number', req: true, half: true },
-  { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'mL', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
-  { k: 'monthly', label: 'Quanto usa por mês', t: 'number', ph: 'ex: 8' },
+  { k: 'unit', label: 'Unidade', t: 'select', opts: STOCK_UNITS, req: true, half: true },
+  { k: 'linkMed', label: 'É o remédio (desconta a cada "Dei a dose")', t: 'select', get opts() { return medNames(); }, half: true },
+  { k: 'linkCare', label: 'Usado em (desconta a cada aplicação registrada)', t: 'select', opts: ['Antipulgas / carrapatos', 'Vermífugo'], half: true },
+  { k: 'perUse', label: 'Quanto gasta por dose', t: 'number', ph: '1', half: true },
+  { k: 'monthly', label: 'Quanto usa por mês', t: 'number', ph: 'ex: 8', half: true },
+  { k: 'expiry', label: 'Validade', t: 'date', half: true },
+  { k: 'track', label: 'Como descontar o estoque', t: 'select', opts: ['Automático, pelo consumo do mês', 'Só quando eu tocar em "Usei"'] },
   { k: 'alertQty', label: 'Avisar quando restar (quantidade)', t: 'number', ph: 'ex: 2', half: true },
   { k: 'alertDays', label: 'ou quando faltar (dias)', t: 'number', ph: 'ex: 7', half: true },
   { ...SHOP_FIELD, label: 'Loja onde compra', half: false },
@@ -1138,43 +1147,75 @@ function dailyInStockUnit(it) {
   if (a && b && a[0] === b[0]) return (d / a[1]) * b[1];
   return d; // unidades diferentes que não dá pra converter: usa como está
 }
+/* Itens ligados a remédio/antipulgas ou com desconto manual não perdem estoque com o tempo, só com o uso marcado */
+const stockManual = (it) => !!(it.linkMed || it.linkCare || (it.track || '').startsWith('Só'));
+function linkedRate(it) {
+  // quanto o remédio ligado gasta por dia: doses por dia de todos os pets que tomam × quanto gasta por dose
+  if (!it.linkMed || typeof medTimes !== 'function') return 0;
+  const per = Number(it.perUse) || 1;
+  return state.records.filter((r) => r.type === 'remedio' && (r.name || '').trim().toLowerCase() === it.linkMed.trim().toLowerCase() && petById(r.petId) && medActiveOn(r, today()))
+    .reduce((s2, r) => s2 + medTimes(r).length * per, 0);
+}
 function stockStatus(it) {
-  const daily = dailyInStockUnit(it);
-  const used = daily * Math.max(0, diffDays(today(), it.updated || today()));
+  const daily = linkedRate(it) || dailyInStockUnit(it);
+  const used = stockManual(it) ? 0 : daily * Math.max(0, diffDays(today(), it.updated || today()));
   const left = Math.max(0, (Number(it.qty) || 0) - used);
   const days = daily > 0 ? Math.floor(left / daily) : Infinity;
   const hasQty = it.alertQty != null && it.alertQty !== '', hasDays = it.alertDays != null && it.alertDays !== '';
   const lowByQty = hasQty && left <= Number(it.alertQty);
   const lowByDays = daily > 0 && (hasDays ? days <= Number(it.alertDays) : !hasQty && days <= 7);
   const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
-  return { left, days, low: lowByQty || lowByDays, out: left <= 0,
+  const expDays = it.expiry ? diffDays(it.expiry, today()) : Infinity;
+  const expSoon = expDays <= 15;
+  return { left, days, low: lowByQty || lowByDays || left <= 0, out: left <= 0, expDays, expSoon, expired: expDays < 0,
     leftLabel: `${fmt(left)} ${it.unit}`, endDate: days === Infinity ? '' : addDays(today(), days) };
+}
+function stockPrices(it) {
+  const buys = state.records.filter((r) => r.type === 'despesa' && r.stockId === it.id && Number(r.cost) > 0 && Number(r.qtyBought) > 0)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (!buys.length) return null;
+  const unitP = (r) => Number(r.cost) / Number(r.qtyBought);
+  const byShop = {};
+  buys.forEach((r) => { const k = (r.shop || 'Sem loja').trim(); if (!byShop[k] || unitP(r) < byShop[k]) byShop[k] = unitP(r); });
+  const best = Object.entries(byShop).sort((a, b) => a[1] - b[1])[0];
+  return { last: buys[0], lastUnit: unitP(buys[0]), best: { shop: best[0], unit: best[1] }, shops: Object.keys(byShop).length };
+}
+function priceLine(it) {
+  const pr = stockPrices(it); if (!pr) return '';
+  const u = it.unit;
+  const bestTxt = pr.shops > 1 ? ` · mais barato: ${esc(pr.best.shop)} (${money(pr.best.unit)}/${esc(u)})` : '';
+  return `💲 último: ${money(pr.last.cost)} por ${String(pr.last.qtyBought).replace('.', ',')} ${esc(u)}${pr.last.shop ? ' na ' + esc(pr.last.shop) : ''} em ${fmtD(pr.last.date)}${bestTxt}`;
 }
 function stockItemHTML(it, i = 0) {
   const st = stockStatus(it);
   const pct = Number(it.qty) > 0 ? Math.min(100, (st.left / Number(it.qty)) * 100) : 0;
+  const expB = st.expired ? '<span class="badge bad">Vencido</span>' : st.expSoon ? `<span class="badge warn">Vence ${st.expDays === 0 ? 'hoje' : `em ${st.expDays} dia(s)`}</span>` : '';
   const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">${st.days === Infinity ? 'Acabando' : `Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}`}</span>`
     : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
   return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
-    <div class="body"><div class="t">${esc(it.kind && it.kind !== 'Outro' ? it.kind : it.name)}${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}${it.liked ? ` <span class="small">${esc(it.liked.split(' ')[0])}</span>` : ''}</div>
-      <div class="s">${it.kind === 'Outro' ? 'Outro · ' : ''}resta ~${esc(st.leftLabel)}${Number(it.monthly) > 0 ? ` · usa ${String(it.monthly).replace('.', ',')} ${esc(it.unit)}/mês` : Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}${it.shop ? ' · 🛒 ' + esc(it.shop) : ''}</div>
+    <div class="body"><div class="t">${esc(stockTitle(it))}${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}${it.liked ? ` <span class="small">${esc(it.liked.split(' ')[0])}</span>` : ''}</div>
+      <div class="s">${it.kind === 'Outro' ? 'Outro · ' : ''}${stockManual(it) ? 'tem' : 'resta ~'} ${esc(st.leftLabel)}${it.linkMed ? ` · remédio ${esc(it.linkMed)}` + (linkedRate(it) ? ` (${String(Math.round(linkedRate(it) * 100) / 100).replace('.', ',')}/dia)` : '') : ''}${it.linkCare ? ` · ${esc(it.linkCare.split(' ')[0].toLowerCase())}` : ''}${Number(it.monthly) > 0 ? ` · usa ${String(it.monthly).replace('.', ',')} ${esc(it.unit)}/mês` : Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}${it.expiry ? ' · validade ' + fmtD(it.expiry) : ''}${it.shop ? ' · 🛒 ' + esc(it.shop) : ''}</div>
+      ${priceLine(it) ? `<div class="s">${priceLine(it)}</div>` : ''}
       <div style="height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${st.low ? 'var(--warn)' : 'var(--btn)'}"></div></div>
     </div>
-    <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-restock="${it.id}">🛒 Comprei</button></div></div></div>`;
+    <div class="right">${badge}${expB}<div class="row" style="margin-top:6px;justify-content:flex-end;gap:4px"><button class="btn sm ghost" data-use="${it.id}">➖ Usei</button><button class="btn sm" data-restock="${it.id}">🛒 Comprei</button></div></div></div>`;
 }
 function bindStock(root = view) {
   root.querySelectorAll('[data-restock]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openRestock(state.stock.find((x) => x.id === b.dataset.restock)); }));
+  root.querySelectorAll('[data-use]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openUse(state.stock.find((x) => x.id === b.dataset.use)); }));
   root.querySelectorAll('[data-stock]').forEach((el) => (el.onclick = () => openStockForm(state.stock.find((x) => x.id === el.dataset.stock))));
 }
 function renderEstoque() {
   setChrome('Estoque');
   const items = state.stock.slice().sort((a, b) => { const x = stockStatus(a), y = stockStatus(b); return (y.low - x.low) || ((x.days === y.days ? 0 : x.days - y.days) || 0) || a.name.localeCompare(b.name); });
   view.innerHTML = items.length
-    ? `<p class="muted small" style="margin-top:0">Cadastre o que você tem em casa agora e quanto usa por mês. O app desconta sozinho e avisa quando for hora de comprar. Quando comprar, toque em "Comprei"; para corrigir quanto tem, toque no item.</p>
+    ? `<button class="btn primary" id="shopList" style="width:100%;margin-bottom:10px">🛒 Lista de compras${shoppingList().length ? ` (${shoppingList().length})` : ''}</button>
+       <p class="muted small" style="margin-top:0">Cadastre o que você tem em casa agora e quanto usa por mês. O app desconta sozinho e avisa quando for hora de comprar. Quando comprar, toque em "Comprei"; para corrigir quanto tem, toque no item.</p>
        <div class="list">${items.map(stockItemHTML).join('')}</div>`
     : `<div class="empty"><div class="big">📦</div><p>Cadastre ração, areia, sachês e o que mais quiser acompanhar. O app avisa quando estiver acabando.</p>
        <button class="btn primary" id="addS">+ Adicionar item</button></div>`;
   const add = $('#addS'); if (add) add.onclick = () => openStockForm();
+  const sl = $('#shopList'); if (sl) sl.onclick = openShopping;
   bindStock();
   fab(() => openStockForm(), 'Novo item de estoque');
 }
@@ -1192,8 +1233,23 @@ function openStockForm(it) {
     onOpen: () => {
       const kind = $('#f_kind'), nameBox = $('#f_name').closest('.field') || $('#f_name').parentElement;
       const unit = $('#f_unit'), mLabel = document.querySelector('label[for="f_monthly"]') || $('#f_monthly').closest('.field')?.querySelector('label');
-      const sync = () => { nameBox.style.display = kind.value === 'Outro' ? '' : 'none'; if (mLabel) mLabel.textContent = `Quanto usa por mês (${unit.value})`; };
-      kind.onchange = sync; unit.onchange = sync; sync();
+      const box = (id) => $(id).closest('.field');
+      const sync = () => {
+        const k = kind.value, isMed = k === 'Medicamento', isCare = k === 'Antipulgas / vermífugo';
+        nameBox.style.display = k === 'Outro' || isMed || isCare ? '' : 'none';
+        box('#f_linkMed').style.display = isMed ? '' : 'none';
+        box('#f_linkCare').style.display = isCare ? '' : 'none';
+        box('#f_perUse').style.display = isMed || isCare ? '' : 'none';
+        const linked = (isMed && $('#f_linkMed').value) || (isCare && $('#f_linkCare').value);
+        box('#f_track').style.display = linked ? 'none' : '';
+        box('#f_monthly').style.display = isMed && $('#f_linkMed').value ? 'none' : '';
+        if (mLabel) mLabel.textContent = `Quanto usa por mês (${unit.value})`;
+      };
+      kind.onchange = () => {
+        if (!it) { if (kind.value === 'Medicamento') unit.value = 'comprimidos'; else if (kind.value === 'Antipulgas / vermífugo') unit.value = 'pipetas'; else if (['comprimidos', 'pipetas'].includes(unit.value)) unit.value = 'kg'; }
+        sync();
+      };
+      unit.onchange = sync; $('#f_linkMed').onchange = sync; $('#f_linkCare').onchange = sync; sync();
     },
     onSave: async (fd) => {
       const data = {};
@@ -1202,8 +1258,11 @@ function openStockForm(it) {
         if (f.t === 'number') { v = num(v); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
         data[f.k] = v === '' ? null : v;
       }
-      if (data.kind === 'Outro') { if (!data.name) { toast('Diga qual é o produto'); return false; } }
-      else data.name = data.kind;
+      const named = ['Outro', 'Medicamento', 'Antipulgas / vermífugo'].includes(data.kind);
+      if (data.kind === 'Outro' && !data.name) { toast('Diga qual é o produto'); return false; }
+      if (!named || !data.name) data.name = data.kind === 'Medicamento' && data.linkMed ? data.linkMed : data.kind;
+      if (data.kind !== 'Medicamento') data.linkMed = null;
+      if (data.kind !== 'Antipulgas / vermífugo') data.linkCare = null;
       if (data.alertQty == null && data.alertDays == null) data.alertDays = 7;
       data.buyQty = Math.max(data.qty || 0, data.monthly || 0);
       data.updated = today();
@@ -1212,6 +1271,60 @@ function openStockForm(it) {
       await save(); toast('Estoque salvo'); render();
     },
     onDelete: it ? async () => { state.stock = state.stock.filter((x) => x.id !== it.id); await save(); toast('Item excluído'); render(); } : null,
+  });
+}
+/* Baixa o estoque (uso real). A quantidade passa a ser a contada, a partir de hoje. */
+function stockTake(it, amount) {
+  const st = stockStatus(it);
+  it.qty = Math.max(0, Math.round((st.left - amount) * 100) / 100); it.updated = today();
+  it.uses = [{ d: today(), q: amount }, ...(it.uses || [])].slice(0, 60);
+}
+function openUse(it) {
+  const st = stockStatus(it);
+  const countable = ['pacotes', 'sachês', 'latas', 'unidades', 'comprimidos', 'pipetas', 'doses'].includes(it.unit);
+  openModal({
+    title: `➖ Usei: ${stockTitle(it)}${it.brand ? ' · ' + it.brand : ''}`,
+    body: `<p class="muted small" style="margin-top:0">${stockManual(it) ? 'Tem' : 'Resta ~'} ${esc(st.leftLabel)}.</p>
+      ${fieldHTML({ k: 'used', label: `Quanto usou / abriu (${it.unit})`, t: 'number', req: true }, countable ? 1 : '')}
+      ${!stockManual(it) ? `<label class="check"><input type="checkbox" name="manual"> Descontar só quando eu tocar em "Usei" (desliga o desconto automático pelo consumo do mês)</label>` : ''}`,
+    saveLabel: 'Baixar do estoque',
+    onSave: async (fd) => {
+      const u = num(fd.get('used'));
+      if (!u || isNaN(u) || u <= 0) { toast('Informe quanto usou'); return false; }
+      if (fd.get('manual') === 'on') it.track = 'Só quando eu tocar em "Usei"';
+      stockTake(it, u);
+      await save(); toast(`Baixado. ${stockManual(it) ? 'Tem' : 'Resta ~'} ${stockStatus(it).leftLabel}`); render();
+    },
+  });
+}
+function shoppingList() {
+  return state.stock.map((it) => ({ it, st: stockStatus(it), pr: stockPrices(it) })).filter(({ st }) => st.low || st.out || st.expSoon)
+    .sort((a, b) => (b.st.out - a.st.out) || (a.st.days - b.st.days));
+}
+function openShopping() {
+  const l = shoppingList();
+  const suggest = (it) => { const m = Number(it.monthly) || (linkedRate(it) ? linkedRate(it) * 30 : 0) || Number(it.buyQty) || 0; return m ? Math.ceil(m * 10) / 10 : ''; };
+  const line = ({ it, st, pr }) => `${STOCK_KINDS[it.kind] || '📦'} ${stockTitle(it)}${it.brand ? ' ' + it.brand : ''}${suggest(it) ? ` · ${String(suggest(it)).replace('.', ',')} ${it.unit}` : ''}`
+    + `${st.out ? ' (acabou)' : st.expired ? ' (vencido)' : st.expSoon && !st.low ? ' (vencendo)' : ''}${pr ? ` · melhor preço: ${pr.best.shop}` : it.shop ? ` · ${it.shop}` : ''}`;
+  openModal({
+    title: '🛒 Lista de compras',
+    body: l.length ? `<p class="muted small" style="margin-top:0">Itens acabando, vencendo ou que já acabaram. Desmarque o que não quiser.</p>
+      ${l.map((x, i) => `<label class="check" style="align-items:flex-start"><input type="checkbox" name="sl" value="${i}" checked> <span>${esc(line(x))}</span></label>`).join('')}
+      ${fieldHTML({ k: 'extra', label: 'Mais alguma coisa? (um por linha)', t: 'textarea' }, '')}
+      <div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="slWa">💬 Mandar no WhatsApp</button><button type="button" class="btn" id="slCopy">📋 Copiar</button></div>`
+      : `<p>Nada acabando agora. 🎉</p>${fieldHTML({ k: 'extra', label: 'Quer montar uma lista mesmo assim? (um por linha)', t: 'textarea' }, '')}
+      <div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="slWa">💬 Mandar no WhatsApp</button><button type="button" class="btn" id="slCopy">📋 Copiar</button></div>`,
+    saveLabel: 'Fechar', onSave: () => {},
+    onOpen: () => {
+      const text = () => {
+        const fd = new FormData($('#modalForm'));
+        const items = fd.getAll('sl').map((i) => '• ' + line(l[Number(i)]));
+        const extra = (fd.get('extra') || '').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => '• ' + x);
+        return `🛒 Compras dos pets (${fmtD(today())})\n` + items.concat(extra).join('\n');
+      };
+      $('#slWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(text()), '_blank');
+      $('#slCopy').onclick = async () => { try { await navigator.clipboard.writeText(text()); toast('Lista copiada'); } catch { toast('Não consegui copiar'); } };
+    },
   });
 }
 function openRestock(it) {
@@ -1224,7 +1337,7 @@ function openRestock(it) {
       ${fieldHTML({ ...SHOP_FIELD, label: 'Loja', half: false }, it.shop)}
       <div class="field-row">${fieldHTML({ k: 'cost', label: 'Quanto pagou no total (R$) · opcional, entra nos Gastos', t: 'money' }, '')}
       ${fieldHTML({ k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', ph: '1' }, '')}</div>
-      ${fieldHTML({ k: 'buyDate', label: 'Data da compra', t: 'date', req: true }, today())}
+      <div class="field-row">${fieldHTML({ k: 'buyDate', label: 'Data da compra', t: 'date', req: true }, today())}${fieldHTML({ k: 'expiry', label: 'Validade do que comprou', t: 'date' }, '')}</div>
       ${scopeChipsHTML(it.scope || (scopeOptions().gatos && (it.kind === 'Areia' || /gat/i.test(it.name)) ? 'gatos' : 'geral'), false)}`,
     onOpen: () => bindScopeChips(),
     onSave: async (fd) => {
@@ -1233,19 +1346,19 @@ function openRestock(it) {
       if (cost != null && isNaN(cost)) { toast('Valor inválido'); return false; }
       const buyDate = fd.get('buyDate') || today();
       if (buyDate > today()) { toast('A data da compra não pode ser no futuro'); return false; }
-      // conta o estoque na data da compra, soma o que comprou; o consumo desde então é descontado sozinho
-      const daily = dailyInStockUnit(it), last = it.updated || buyDate;
-      if (buyDate >= last) { it.qty = Math.max(0, (Number(it.qty) || 0) - daily * diffDays(buyDate, last)) + add; it.updated = buyDate; }
-      else { it.qty = st.left + add; it.updated = today(); }
+      // o que tem hoje + o que comprou
+      it.qty = st.left + add; it.updated = today();
+      if (fd.get('expiry')) it.expiry = fd.get('expiry');
       it.qty = Math.round(it.qty * 100) / 100; it.lastBuy = buyDate;
       it.buyQty = it.qty; it.buyDate = it.updated;
       const scope = fd.get('scope') || 'geral';
       it.scope = scope;
+      const boughtQty = add;
       it.brand = (fd.get('brand') || '').toString().trim() || null; it.liked = fd.get('liked') || null;
       it.shop = (fd.get('shop') || '').toString().trim() || it.shop || null;
       if (cost > 0) {
-        const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Tapete higiênico': 'Tapete higiênico' }[it.kind] || 'Outros';
-        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, brand: it.brand || null, liked: it.liked || null, shop: it.shop || null, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
+        const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Antipulgas / vermífugo': 'Antipulgas e vermífugos', 'Tapete higiênico': 'Tapete higiênico' }[it.kind] || 'Outros';
+        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, stockId: it.id, qtyBought: boughtQty, name: stockTitle(it), brand: it.brand || null, liked: it.liked || null, shop: it.shop || null, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
       }
       await save(); toast('Estoque atualizado'); render();
     },
@@ -1444,6 +1557,7 @@ function openRecordForm(rec) {
             r.fileIds = copies;
           }
           state.records.push(r);
+          if (typeof stockAfterRecord === 'function') stockAfterRecord(r);
         }
       } else Object.assign(rec, data);
       await save(); toast(petIds.length > 1 ? `Salvo para ${petIds.length} pets` : 'Salvo'); render();
@@ -1828,9 +1942,10 @@ async function notifyDue(force) {
   if (!force && state.settings.lastNotify === today()) return;
   const due = reminders().filter((x) => x.when <= today());
   const low = state.stock.filter((it) => stockStatus(it).low);
+  state.stock.filter((it) => stockStatus(it).expSoon).forEach((it) => low.includes(it) || low.push(it));
   state.settings.lastNotify = today(); await save();
   if (!due.length && !low.length && !notifyExtras().length) return force && toast('Nada para hoje');
-  const lines = due.map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).concat(low.map((it) => `📦 ${it.name} acabando`), notifyExtras());
+  const lines = due.map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).concat(low.map((it) => `📦 ${stockTitle(it)} ${stockStatus(it).low ? 'acabando' : 'vencendo'}`), notifyExtras());
   const body = lines.slice(0, 6).join('\n') + (lines.length > 6 ? `\n+${lines.length - 6}` : '');
   const reg = await navigator.serviceWorker?.getRegistration();
   const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-hoje' };
