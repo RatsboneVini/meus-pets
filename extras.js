@@ -13,7 +13,7 @@ const DI = {
   appetite: ['Normal', 'Comeu pouco', 'Não comeu', 'Comeu muito'],
   water: ['Normal', 'Bebeu pouco', 'Bebeu muito'],
   pee: ['Normal', 'Pouco', 'Muito', 'Não fez', 'Com sangue'],
-  poop: ['Normal', 'Mole', 'Diarreia', 'Duro', 'Não fez', 'Com sangue'],
+  poop: ['Normal', 'Mole', 'Diarreia', 'Duro', 'Não fez', 'Com sangue', 'Com vermes'],
   vomit: ['Não', '1 vez', '2 vezes', '3 ou mais'],
   mood: ['😄 Animado', '🙂 Normal', '😴 Quieto', '😿 Triste', '😾 Irritado', '🤒 Parece doente'],
 };
@@ -268,6 +268,7 @@ function smartAlerts(petId) {
     const recent = (days) => w.list.filter((r) => r.date >= addDays(today(), -days));
     if (w.vomit >= 2) out.push({ pet: p, level: w.vomit >= 3 ? 'bad' : 'warn', icon: '🤮', text: `${p.name} vomitou ${w.vomit} vezes em 7 dias` });
     if (w.loose >= 2) out.push({ pet: p, level: 'warn', icon: '💩', text: `${p.name} teve cocô mole ou diarreia ${w.loose} vezes em 7 dias` });
+    if (recent(7).some((r) => r.poop === 'Com vermes')) out.push({ pet: p, level: 'warn', icon: '🪱', text: `${p.name} teve cocô com vermes. Fale com o vet sobre o vermífugo (e trate os outros pets da casa também, se ele indicar)` });
     if (recent(2).some((r) => r.pee === 'Com sangue' || r.poop === 'Com sangue')) out.push({ pet: p, level: 'bad', icon: '🩸', text: `${p.name} teve sangue no xixi ou cocô. Fale com o veterinário` });
     if (recent(1).some((r) => r.pee === 'Não fez')) out.push({ pet: p, level: 'bad', icon: '💛', text: isCat(p) ? `${p.name} sem fazer xixi: em gatos isso pode ser urgente` : `${p.name} sem fazer xixi. Fique de olho` });
     if (recent(1).some((r) => r.appetite === 'Não comeu')) out.push({ pet: p, level: isCat(p) ? 'bad' : 'warn', icon: '🍽️', text: isCat(p) ? `${p.name} não comeu. Gato mais de 24 h sem comer precisa de veterinário` : `${p.name} não comeu` });
