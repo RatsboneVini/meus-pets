@@ -354,6 +354,8 @@ function homeTopExtras() {
     <button class="btn" id="qDiario">📓 Diário rápido</button>
     <button class="btn" id="qRotina">🏠 Rotina da casa</button>
     <button class="btn" id="goPesos">📈 Peso de todos</button>
+    <button class="btn" id="qResumo">📊 Resumo do mês</button>
+    <button class="btn" id="qBusca">🔍 Buscar</button>
     <button class="btn danger-soft" id="qEmerg">🚨 Emergência</button></div>`;
   h += alertsHTML(smartAlerts());
   h += dosesSectionHTML();
@@ -373,6 +375,8 @@ function bindHomeExtras(root = view) {
   if (q('qDiario')) q('qDiario').onclick = () => openDiario();
   if (q('qRotina')) q('qRotina').onclick = () => go('rotina');
   if (q('qEmerg')) q('qEmerg').onclick = () => go('emergencia');
+  if (q('qResumo')) q('qResumo').onclick = () => go('resumo');
+  if (q('qBusca')) q('qBusca').onclick = () => go('busca');
   if (q('goPesos')) q('goPesos').onclick = () => go('pesos');
   if (q('pDiario')) q('pDiario').onclick = () => openDiario(q('pDiario').dataset.pid);
   bindDoses(root);
@@ -754,3 +758,184 @@ function stockAfterRecord(r) {
     return orig(rid, key, val);
   };
 }
+
+/* ================= Busca geral ================= */
+const normTxt = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const SKIP_KEYS = new Set(['id', 'petId', 'created', 'groupId', 'fileId', 'fileIds', 'doses', 'photo', 'stockId', 'times']);
+function objText(o) {
+  return Object.entries(o || {}).filter(([k, v]) => !SKIP_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number'))
+    .map(([, v]) => (typeof v === 'string' && (v.startsWith('data:') || v.length > 2000) ? '' : String(v))).join(' ');
+}
+function searchAll(q) {
+  const words = normTxt(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const hit = (txt) => { const t = normTxt(txt); return words.every((w) => t.includes(w)); };
+  const pets = state.pets.filter((p) => hit(objText(p) + ' ' + (p.nick || '')));
+  const recs = state.records.filter((r) => TYPES[r.type]).filter((r) => {
+    const p = petById(r.petId);
+    let extra = '';
+    try { extra = TYPES[r.type].label + ' ' + TYPES[r.type].title(r) + ' ' + (r.cost ? finCategory(r) : ''); } catch { /* registro incompleto */ }
+    return hit(objText(r) + ' ' + extra + ' ' + (p ? p.name : 'geral casa') + ' ' + (r.date ? fmtD(r.date) : ''));
+  }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const stock = state.stock.filter((it) => hit(objText(it) + ' ' + stockTitle(it)));
+  const contacts = state.contacts.filter((c) => hit(objText(c)));
+  const house = houseList().filter((t) => hit(objText(t)));
+  return { pets, recs, stock, contacts, house, total: pets.length + recs.length + stock.length + contacts.length + house.length };
+}
+function searchResultsHTML(q) {
+  const res = searchAll(q);
+  if (!res) return `<p class="muted">Digite um nome, remédio, marca, loja, vacina, veterinário… Busca em pets, registros, estoque, contatos e rotina.</p>`;
+  if (!res.total) return `<div class="empty"><div class="big">🔍</div><p>Nada encontrado para "${esc(q)}".</p></div>`;
+  let h = `<p class="muted small">${res.total} resultado(s)</p>`;
+  if (res.pets.length) h += `<h2>Pets</h2><div class="list">${res.pets.map((p) => `<div class="item" data-pet="${p.id}">${avatarHTML(p)}
+    <div class="body"><div class="t">${esc(p.name)}</div><div class="s">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`;
+  if (res.recs.length) {
+    const shown = res.recs.slice(0, 80);
+    h += `<h2>Registros <span class="badge">${res.recs.length}</span></h2><div class="list">${shown.map((r) => {
+      const p = petById(r.petId); let t = '';
+      try { t = TYPES[r.type].title(r); } catch { t = TYPES[r.type].label; }
+      return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(t)}</div>
+        <div class="s">${p ? `<b>${esc(p.name)}</b> · ` : ''}${esc(TYPES[r.type].label)}${r.date ? ' · ' + fmtD(r.date) : ''}${r.brand ? ' · ' + esc(r.brand) : ''}${r.shop ? ' · ' + esc(r.shop) : ''}</div></div>
+        ${Number(r.cost) > 0 ? `<div class="right"><b>${money(r.cost)}</b></div>` : ''}</div>`;
+    }).join('')}</div>${res.recs.length > shown.length ? `<p class="muted small">Mostrando os ${shown.length} mais recentes. Digite mais palavras para refinar.</p>` : ''}`;
+  }
+  if (res.stock.length) h += `<h2>Estoque</h2><div class="list">${res.stock.map(stockItemHTML).join('')}</div>`;
+  if (res.contacts.length) h += `<h2>Contatos</h2><div class="list">${res.contacts.map((c) => `<div class="item" data-scontact="${c.id}"><div class="ico c3">📇</div>
+    <div class="body"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.kind, c.phone].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`;
+  if (res.house.length) h += `<h2>Rotina da casa</h2><div class="list">${res.house.map(houseItem).join('')}</div>`;
+  return h;
+}
+function renderBusca(q0 = '') {
+  setChrome('Buscar', 'home');
+  const q = decodeURIComponent(q0 || '');
+  view.innerHTML = `<div class="search-box"><input type="search" id="sQ" placeholder="Buscar em tudo (ex.: Suprema, vermífugo, Petz)" value="${esc(q)}" autocomplete="off"></div>
+    <div id="sRes"></div>`;
+  const inp = $('#sQ'), out = $('#sRes');
+  const paint = () => {
+    out.innerHTML = searchResultsHTML(inp.value);
+    out.querySelectorAll('[data-pet]').forEach((b) => (b.onclick = () => go('pet/' + b.dataset.pet)));
+    out.querySelectorAll('[data-scontact]').forEach((el) => (el.onclick = () => openContactForm(state.contacts.find((c) => c.id === el.dataset.scontact))));
+    bindItems(out); bindStock(out); bindHouse(out);
+    history.replaceState(null, '', '#busca/' + encodeURIComponent(inp.value));
+  };
+  let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(paint, 180); };
+  paint();
+  setTimeout(() => inp.focus(), 50);
+}
+
+/* ================= Resumo do mês ================= */
+const monthLabel = (ym) => { const [y, m] = ym.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
+const shiftMonth = (ym, n) => addMonthsTo(ym + '-01', n).slice(0, 7);
+function costBase() {
+  return state.records.filter((r) => Number(r.cost) > 0 && r.date && (petById(r.petId) || (r.type === 'despesa' && !r.petId))).flatMap(costParts);
+}
+function monthData(ym) {
+  const base = costBase();
+  const inM = base.filter((r) => r.date.slice(0, 7) === ym);
+  const total = inM.reduce((s, r) => s + Number(r.cost), 0);
+  const prevTotal = base.filter((r) => r.date.slice(0, 7) === shiftMonth(ym, -1)).reduce((s, r) => s + Number(r.cost), 0);
+  const byCat = {}; const byPet = {};
+  for (const r of inM) {
+    byCat[finCategory(r)] = (byCat[finCategory(r)] || 0) + Number(r.cost);
+    const k = petById(r.petId) ? r.petId : '__geral'; byPet[k] = (byPet[k] || 0) + Number(r.cost);
+  }
+  const parcels = inM.filter((r) => r._parcel).reduce((s, r) => s + Number(r.cost), 0);
+  const recs = state.records.filter((r) => petById(r.petId) && r.date && r.date.slice(0, 7) === ym);
+  const of = (fn) => recs.filter(fn).sort((a, b) => a.date.localeCompare(b.date));
+  const nextM = shiftMonth(ym, 1);
+  const next = reminders().filter((x) => x.when.slice(0, 7) === nextM);
+  const nextParcels = base.filter((r) => r._parcel && r.date.slice(0, 7) === nextM).reduce((s, r) => s + Number(r.cost), 0);
+  // peso: último do mês comparado ao anterior a ele
+  const weights = state.pets.map((p) => {
+    const l = recsOf(p.id, 'peso').filter((r) => r.kg && r.date <= ym + '-31');
+    const last = l.find((r) => r.date.slice(0, 7) === ym); if (!last) return null;
+    const prev = l.find((r) => r.date < last.date);
+    return { p, kg: Number(last.kg), diff: prev ? Number(last.kg) - Number(prev.kg) : null };
+  }).filter(Boolean);
+  const diario = state.pets.map((p) => {
+    const l = recs.filter((r) => r.type === 'diario' && r.petId === p.id);
+    const vom = l.reduce((s, r) => s + vomitN(r), 0);
+    const other = l.filter((r) => !vomitN(r) && diarioTitle(r) !== 'Anotação do diário' && !/^Tudo normal/.test(diarioTitle(r))).length;
+    return vom || other ? { p, vom, other } : null;
+  }).filter(Boolean);
+  return {
+    ym, total, prevTotal, byCat, byPet, parcels, nextM, next, nextParcels, weights, diario,
+    vet: of((r) => r.type === 'saude'), vac: of((r) => r.type === 'vacina'),
+    para: of((r) => r.type === 'cuidado' && /Vermífugo|Antipulgas/.test(r.kind || '')),
+    care: of((r) => r.type === 'cuidado' && !/Vermífugo|Antipulgas/.test(r.kind || '')),
+    meds: of((r) => r.type === 'remedio'),
+  };
+}
+const namesOf = (list) => [...new Set(list.map((r) => petById(r.petId)?.name).filter(Boolean))];
+function groupByTitle(list) {
+  const m = new Map();
+  for (const r of list) { const t = TYPES[r.type].title(r); if (!m.has(t)) m.set(t, []); m.get(t).push(r); }
+  return [...m.entries()];
+}
+function summaryText(d) {
+  const L = [`🐾 Resumo de ${monthLabel(d.ym)}`, '', `💰 Gastos: ${money(d.total)}`];
+  for (const [c, v] of Object.entries(d.byCat).sort((a, b) => b[1] - a[1])) L.push(`   ${c}: ${money(v)}`);
+  const sec = (title, list) => { if (!list.length) return; L.push('', title); for (const [t, rs] of groupByTitle(list)) L.push(`   ${t}: ${namesOf(rs).join(', ')} (${[...new Set(rs.map((r) => fmtD(r.date).slice(0, 5)))].join(', ')})`); };
+  sec('🩺 Consultas e exames', d.vet); sec('💉 Vacinas', d.vac); sec('🐛 Vermífugo e antipulgas', d.para); sec('💊 Remédios iniciados', d.meds);
+  if (d.weights.length) { L.push('', '⚖️ Peso'); for (const w of d.weights) L.push(`   ${w.p.name}: ${String(w.kg).replace('.', ',')} kg${w.diff != null ? ` (${w.diff >= 0 ? '+' : ''}${w.diff.toFixed(2).replace('.', ',')})` : ''}`); }
+  if (d.next.length || d.nextParcels) {
+    L.push('', `📅 ${monthLabel(d.nextM)}`);
+    for (const g of groupReminders(d.next)) L.push(`   ${fmtD(g[0].when)} · ${reminderLabel(g[0])} · ${g.map((x) => x.pet.name).join(', ')}`);
+    if (d.nextParcels) L.push(`   Parcelas a pagar: ${money(d.nextParcels)}`);
+  }
+  return L.join('\n');
+}
+function renderResumo(ym) {
+  if (!/^\d{4}-\d{2}$/.test(ym || '')) ym = today().slice(0, 7);
+  setChrome('Resumo do mês', 'home');
+  const d = monthData(ym);
+  const budgets = state.settings.budgets || {};
+  const diffPct = d.prevTotal ? Math.round(((d.total - d.prevTotal) / d.prevTotal) * 100) : null;
+  const health = d.vet.length + d.vac.length + d.para.length;
+  let h = `<div class="month-nav"><button class="btn sm" id="rPrev">‹</button><b>${esc(monthLabel(ym))}</b><button class="btn sm" id="rNext">›</button></div>
+    <div class="stats">
+      <div class="stat"><div class="v">${money(d.total)}</div><div class="l">gasto no mês${diffPct != null ? ` · ${diffPct > 0 ? '▲' : diffPct < 0 ? '▼' : '='} ${Math.abs(diffPct)}% vs. mês anterior` : ''}</div></div>
+      <div class="stat"><div class="v">${d.vet.length}</div><div class="l">consultas e exames</div></div>
+      <div class="stat"><div class="v">${d.vac.length + d.para.length}</div><div class="l">vacinas, vermífugos e antipulgas</div></div>
+    </div>`;
+  // gastos
+  const cats = Object.entries(d.byCat).sort((a, b) => b[1] - a[1]);
+  h += `<h2>💰 Gastos</h2>`;
+  if (cats.length) {
+    const max = cats[0][1];
+    h += `<div class="card">${cats.map(([c, v]) => { const bud = budgets[c] > 0 ? budgets[c] : 0, over = bud && v > bud;
+      return `<div class="cat-row" style="cursor:default"><span class="cn">${catIcon(c)} ${esc(c)}</span>
+        <div class="bar-wrap"><div class="bar ${over ? 'over' : ''}" style="width:${bud ? Math.min(100, (v / bud) * 100) : (v / max) * 100}%"></div></div>
+        <span class="cv"><b>${money(v)}</b><small>${bud ? `de ${money(bud)}${over ? ' · passou!' : ''}` : Math.round((v / d.total) * 100) + '%'}</small></span></div>`; }).join('')}
+      ${d.parcels ? `<p class="muted small" style="margin:6px 6px 0">Inclui ${money(d.parcels)} em parcelas.</p>` : ''}</div>`;
+    const pets = Object.entries(d.byPet).sort((a, b) => b[1] - a[1]);
+    h += `<div class="card" style="margin-top:10px"><b>Por pet</b>${pets.map(([id, v]) => `<div class="cat-row" style="cursor:default"><span class="cn">${id === '__geral' ? '🏠 Geral / casa' : dot(petById(id)) + ' ' + esc(petById(id).name)}</span>
+      <div class="bar-wrap"><div class="bar" style="width:${(v / pets[0][1]) * 100}%"></div></div><span class="cv"><b>${money(v)}</b></span></div>`).join('')}</div>`;
+  } else h += `<p class="muted">Nenhum gasto neste mês.</p>`;
+  // saúde e cuidados
+  const block = (title, list) => !list.length ? '' : `<h2>${title} <span class="badge">${list.length}</span></h2><div class="list">${groupByTitle(list).map(([t, rs]) => `<div class="item" ${rs.length === 1 ? `data-rec="${rs[0].id}"` : ''}>${icoHTML(rs[0])}
+    <div class="body"><div class="t">${esc(t)}</div><div class="s"><b>${esc(namesOf(rs).join(', '))}</b> · ${[...new Set(rs.map((r) => fmtD(r.date)))].join(', ')}</div></div></div>`).join('')}</div>`;
+  h += block('🩺 Consultas e exames', d.vet) + block('💉 Vacinas', d.vac) + block('🐛 Vermífugo e antipulgas', d.para) + block('💊 Remédios iniciados', d.meds) + block('🛁 Outros cuidados', d.care);
+  if (!health && !d.meds.length && !d.care.length) h += `<p class="muted">Nenhum registro de saúde ou cuidados neste mês.</p>`;
+  if (d.weights.length) h += `<h2>⚖️ Peso no fim do mês</h2><div class="list">${d.weights.map((w) => `<div class="item" data-pet="${w.p.id}">${avatarHTML(w.p)}
+    <div class="body"><div class="t">${esc(w.p.name)} · ${String(w.kg).replace('.', ',')} kg</div><div class="s">${w.diff == null ? 'primeira pesagem' : w.diff === 0 ? 'manteve o peso' : `${w.diff > 0 ? 'ganhou' : 'perdeu'} ${Math.abs(w.diff).toFixed(2).replace('.', ',')} kg desde a pesagem anterior`}</div></div></div>`).join('')}</div>`;
+  if (d.diario.length) h += `<h2>📓 Diário: pontos de atenção</h2><div class="list">${d.diario.map((x) => `<div class="item" data-goalert="${x.p.id}">${avatarHTML(x.p)}
+    <div class="body"><div class="t">${esc(x.p.name)}</div><div class="s">${[x.vom ? `vomitou ${x.vom} vez(es)` : '', x.other ? `${x.other} dia(s) com algo diferente` : ''].filter(Boolean).join(' · ')}</div></div></div>`).join('')}</div>`;
+  // próximo mês
+  h += `<h2>📅 O que vem em ${esc(monthLabel(d.nextM).split(' de ')[0].toLowerCase())}</h2>`;
+  h += d.next.length ? reminderList(d.next) : `<p class="muted">Nenhum lembrete marcado para ${esc(monthLabel(d.nextM))}.</p>`;
+  if (d.nextParcels) h += `<p class="muted">💳 Parcelas que caem em ${esc(monthLabel(d.nextM))}: <b>${money(d.nextParcels)}</b></p>`;
+  h += `<div class="row no-print" style="margin-top:16px"><button class="btn primary" id="rShare">💬 Enviar resumo</button><button class="btn" id="rCopy">📋 Copiar</button><button class="btn" id="rPrint">🖨️ Imprimir / PDF</button></div>`;
+  view.innerHTML = h;
+  $('#rPrev').onclick = () => go('resumo/' + shiftMonth(ym, -1));
+  $('#rNext').onclick = () => go('resumo/' + shiftMonth(ym, 1));
+  view.querySelectorAll('[data-pet]').forEach((b) => (b.onclick = () => go('pet/' + b.dataset.pet)));
+  view.querySelectorAll('[data-goalert]').forEach((el) => (el.onclick = () => go('pet/' + el.dataset.goalert + '/diario')));
+  bindItems();
+  $('#rShare').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(summaryText(d)), '_blank');
+  $('#rCopy').onclick = async () => { try { await navigator.clipboard.writeText(summaryText(d)); toast('Resumo copiado'); } catch { toast('Não deu para copiar'); } };
+  $('#rPrint').onclick = () => window.print();
+}
+EXTRA_ROUTES.busca = (q) => renderBusca(q);
+EXTRA_ROUTES.resumo = (ym) => renderResumo(ym);
+{ const sb = document.getElementById('searchBtn'); if (sb) sb.onclick = () => go('busca'); }
