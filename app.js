@@ -85,7 +85,25 @@ function toast(msg) {
 }
 
 /* ---------------- Tipos de registro ---------------- */
-const SPECIES = { Cachorro: '🐶', Gato: '🐱', Ave: '🐦', Coelho: '🐰', Roedor: '🐹', Peixe: '🐟', Réptil: '🦎', Outro: '🐾' };
+const SPECIES = { Cachorro: '🐶', Gato: '🐱', Ave: '🐦', Coelho: '🐰', Roedor: '🐹', Peixe: '🐟', Réptil: '🦎', Tartaruga: '🐢', Outro: '🐾' };
+/* Espécies do tutor: escolhidas na boas-vindas/Ajustes (settings.species + settings.otherSpecies, escritas em "Outro") e as dos pets cadastrados */
+const SP_PLURAL = { Cachorro: 'os cães', Gato: 'os gatos', Ave: 'as aves', Coelho: 'os coelhos', Roedor: 'os roedores', Peixe: 'os peixes', Réptil: 'os répteis', Tartaruga: 'as tartarugas' };
+function spPlural(s) {
+  if (SP_PLURAL[s]) return SP_PLURAL[s];
+  const l = String(s).trim().toLowerCase();
+  const pl = /ão$/.test(l) ? l.replace(/ão$/, 'ões') : /[aeiouáéíóú]$/.test(l) ? l + 's' : /[rsz]$/.test(l) ? l + 'es' : /l$/.test(l) ? l.replace(/l$/, 'is') : /m$/.test(l) ? l.replace(/m$/, 'ns') : l + 's';
+  return (/a$/.test(l) ? 'as ' : 'os ') + pl;
+}
+const otherSpecies = () => (state.settings.otherSpecies || []).filter(Boolean);
+function knownSpecies() {
+  const order = Object.keys(SPECIES);
+  const set = new Set([...(state.settings.species || []).filter((x) => x !== 'Outro'), ...otherSpecies(), ...state.pets.map((p) => p.species).filter(Boolean)]);
+  return [...set].sort((a, b) => ((order.indexOf(a) + 1) || 90) - ((order.indexOf(b) + 1) || 90));
+}
+/* Sem nenhuma informação (app novo, sem escolha) mostra tudo */
+const hasSp = (...l) => { const k = knownSpecies(); return !k.length || l.some((x) => k.includes(x)); };
+const onlySp = (x) => knownSpecies().includes(x);
+const speciesOpts = (cur) => [...new Set([...knownSpecies(), ...(cur ? [cur] : []), ...Object.keys(SPECIES)])];
 const BLOOD_TYPES = ['A', 'B', 'AB', 'DEA 1.1 positivo', 'DEA 1.1 negativo', 'Não sei'];
 const VACINAS_SUG = ['V8', 'V10', 'V11', 'Antirrábica', 'Gripe canina (tosse dos canis)', 'Giárdia', 'Leishmaniose', 'V3 felina', 'V4 felina', 'V5 felina', 'FeLV'];
 
@@ -100,11 +118,19 @@ const F = {
 /* Categorias de gastos */
 const EXP_CATS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Petiscos': '🍪', 'Areia': '🪣', 'Tapete higiênico': '🧻', 'Veterinário': '🩺', 'Vacinas': '💉',
   'Exames': '🧪', 'Medicamentos': '💊', 'Antipulgas e vermífugos': '🪱', 'Banho, tosa e higiene': '🛁', 'Acessórios e brinquedos': '🧸',
-  'Plano de saúde': '📋', 'Hospedagem / passeador': '🏠', 'Outros': '📦' };
+  'Plano de saúde': '📋', 'Hospedagem / passeador': '🏠', 'Feno e verduras': '🌿', 'Substrato e forração': '🍂', 'Gaiola, aquário e terrário': '🏡', 'Outros': '📦' };
 const EXP_CAT_NAMES = Object.keys(EXP_CATS);
 const CAT_PH = { 'Ração': 'bowl-food', 'Ração úmida / sachê': 'jar', 'Petiscos': 'cookie', 'Areia': 'shovel', 'Tapete higiênico': 'toilet-paper', 'Veterinário': 'stethoscope', 'Vacinas': 'syringe',
   'Exames': 'test-tube', 'Medicamentos': 'pill', 'Antipulgas e vermífugos': 'bug', 'Banho, tosa e higiene': 'bathtub', 'Acessórios e brinquedos': 'tennis-ball',
-  'Plano de saúde': 'clipboard-text', 'Hospedagem / passeador': 'house-line', 'Outros': 'package' };
+  'Plano de saúde': 'clipboard-text', 'Hospedagem / passeador': 'house-line', 'Feno e verduras': 'leaf', 'Substrato e forração': 'plant', 'Gaiola, aquário e terrário': 'cube', 'Outros': 'package' };
+/* Categorias que só fazem sentido para algumas espécies (as outras aparecem sempre) */
+const EXOTIC = ['Ave', 'Coelho', 'Roedor', 'Peixe', 'Réptil', 'Tartaruga'];
+const CAT_SPECIES = { 'Ração úmida / sachê': ['Gato', 'Cachorro'], 'Areia': ['Gato', 'Coelho', 'Roedor'], 'Tapete higiênico': ['Cachorro', 'Coelho'],
+  'Banho, tosa e higiene': ['Gato', 'Cachorro', 'Coelho', 'Roedor'], 'Antipulgas e vermífugos': ['Gato', 'Cachorro', 'Coelho', 'Roedor', 'Ave', 'Réptil', 'Tartaruga'],
+  'Feno e verduras': ['Coelho', 'Roedor', 'Tartaruga', 'Réptil', 'Ave'], 'Substrato e forração': ['Roedor', 'Réptil', 'Tartaruga', 'Peixe', 'Ave', 'Coelho'], 'Gaiola, aquário e terrário': EXOTIC };
+const hasCustomSp = () => knownSpecies().some((x) => !SPECIES[x] || x === 'Outro');
+const catFits = (c) => !CAT_SPECIES[c] || hasCustomSp() || hasSp(...CAT_SPECIES[c]);
+const expCatOpts = (cur) => EXP_CAT_NAMES.filter((c) => c === cur || catFits(c));
 const catIcon = (c) => (typeof ph === 'function' && ph(CAT_PH[c] || 'package', 'inl')) || EXP_CATS[c] || '📦';
 /* Converte as categorias antigas (antes de 16/12) para as novas, olhando a descrição */
 function legacyCat(c, name) {
@@ -187,7 +213,7 @@ const TYPES = {
   },
   despesa: {
     label: 'Gasto', plural: 'Gastos', icon: '💰',
-    fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: EXP_CAT_NAMES, req: true },
+    fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: (v) => expCatOpts(v), req: true },
       { k: 'name', label: 'Descrição', t: 'text' }, BRAND_FIELD, RATING_FIELD, SHOP_FIELD, { ...F.date, label: 'Data da compra', half: true },
       { ...F.cost, label: 'Valor total (R$)', req: true, half: true }, { k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', step: '1', ph: '1', half: true }, F.notes],
     title: (r) => r.name || r.category,
@@ -211,19 +237,23 @@ const recIcon = (r) => KIND_ICON[r.kind] || TYPES[r.type].icon;
 const TYPE_PH = { peso: 'scales', vacina: 'syringe', remedio: 'pill', alimentacao: 'bowl-food', saude: 'stethoscope', cuidado: 'bathtub', evento: 'calendar-dots', despesa: 'wallet', documento: 'folder-simple', nota: 'note-pencil', diario: 'notebook', foto: 'camera' };
 const KIND_PH = { Vermífugo: 'bug', 'Antipulgas / carrapatos': 'bug-beetle', Banho: 'bathtub', Tosa: 'scissors', Unhas: 'paw-print', Dentes: 'tooth', Ouvidos: 'ear',
   Consulta: 'stethoscope', Exame: 'test-tube', Doença: 'thermometer', Alergia: 'flower', Sintoma: 'warning-circle', Cirurgia: 'first-aid', Internação: 'first-aid-kit' };
-const SPECIES_PH = { Cachorro: 'dog', Gato: 'cat', Ave: 'bird', Coelho: 'rabbit', Peixe: 'fish' };
-const STOCK_PH = { 'Ração': 'bowl-food', 'Ração úmida / sachê': 'jar', 'Areia': 'shovel', 'Petisco': 'cookie', 'Medicamento': 'pill', 'Antipulgas / vermífugo': 'bug-beetle', 'Tapete higiênico': 'toilet-paper', 'Outro': 'package' };
+const SPECIES_PH = { Cachorro: 'dog', Gato: 'cat', Ave: 'bird', Coelho: 'rabbit', Peixe: 'fish', Roedor: 'hamster', Réptil: 'lizard', Tartaruga: 'turtle' };
+const STOCK_PH = { 'Ração': 'bowl-food', 'Ração úmida / sachê': 'jar', 'Areia': 'shovel', 'Petisco': 'cookie', 'Medicamento': 'pill', 'Antipulgas / vermífugo': 'bug-beetle', 'Tapete higiênico': 'toilet-paper', 'Feno': 'leaf', 'Substrato / forração': 'plant', 'Outro': 'package' };
 const CONTACT_PH = { 'Veterinário': 'stethoscope', 'Clínica 24h': 'ambulance', 'Pet shop': 'storefront', 'Banho e tosa': 'bathtub', 'Hotel / cuidador': 'house-line', 'Outro': 'address-book' };
 const recPh = (r) => (typeof ph === 'function' && ph(KIND_PH[r.kind] || TYPE_PH[r.type])) || recIcon(r);
 const petPh = (p) => (typeof ph === 'function' && ph(SPECIES_PH[p?.species] || 'paw-print')) || petIcon(p);
 /* Gastos que não são de um pet só (ração de gato, areia…): ficam sem pet, com um "para quem" */
 const SCOPES = { geral: '🏠 Geral (casa toda)', gatos: '🐱 Todos os gatos', caes: '🐶 Todos os cães' };
-const scopeLabel = (r) => SCOPES[r.scope] || '🏠 Geral';
+const scopeKey = (sp) => (sp === 'Gato' ? 'gatos' : sp === 'Cachorro' ? 'caes' : 'sp:' + sp);
+const scopeText = (sp) => `${SPECIES[sp] || '🐾'} Tod${spPlural(sp).startsWith('as') ? 'as' : 'os'} ${spPlural(sp)}`;
+const scopeLabel = (r) => SCOPES[r.scope] || (String(r.scope || '').startsWith('sp:') ? scopeText(r.scope.slice(3)) : '🏠 Geral');
 const whoLabel = (r) => petById(r.petId)?.name || scopeLabel(r);
 function scopeOptions() {
   const o = { geral: SCOPES.geral };
-  if (state.pets.some((p) => p.species === 'Gato')) o.gatos = SCOPES.gatos;
-  if (state.pets.some((p) => p.species === 'Cachorro')) o.caes = SCOPES.caes;
+  for (const sp of knownSpecies()) {
+    if (sp === 'Outro') continue;
+    const k = scopeKey(sp); o[k] = SCOPES[k] || scopeText(sp);
+  }
   return o;
 }
 function scopeChipsHTML(selected, withPets) {
@@ -318,6 +348,8 @@ function render() {
   const [route, ...args] = location.hash.slice(1).split('/');
   document.querySelectorAll('.fab').forEach((f) => f.remove());
   migrateCats();
+  document.body.classList.remove('welcoming');
+  if (needsWelcome() && route !== 'config') { renderWelcome(); window.scrollTo(0, 0); return; }
   if (route === 'pet' && petById(args[0])) renderPet(args[0], args[1] || 'resumo');
   else if (route === 'pets') renderPets();
   else if (route === 'agenda') renderAgenda();
@@ -459,10 +491,71 @@ function homeHelloHTML(late, soon) {
     <div class="hello-s">${bits.length ? 'Hoje: ' + bits.join(' · ') : 'Tudo em dia com os ' + state.pets.length + ' pets 💕'}</div></div>`;
 }
 function petsEmptyHTML() {
-  return `<div class="empty"><div class="big">🐾</div><h2>Bem-vindo!</h2>
+  return `<div class="empty"><div class="big">🐾</div><h2>${state.settings.species ? 'Agora, o primeiro pet!' : 'Bem-vindo!'}</h2>
       <p>Cadastre seu primeiro pet para começar a registrar vacinas, peso, remédios, gastos e muito mais.</p>
       <div class="row" style="justify-content:center"><button class="btn primary" id="addPet">+ Cadastrar pet</button>
       <label class="btn">⬆️ Importar backup<input type="file" id="impHome" accept=".json,application/json" hidden></label></div></div>`;
+}
+/* ---------- Boas-vindas: "Quais pets você tem?" (também em Ajustes; depois vira parte do cadastro) ---------- */
+const capSp = (t) => { t = String(t).trim().replace(/\s+/g, ' '); return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : ''; };
+function speciesPickerHTML(sel, others) {
+  const on = new Set(sel); if (others.length) on.add('Outro');
+  return `<div class="sp-grid">${Object.keys(SPECIES).map((k) => `<label class="sp-card ${on.has(k) ? 'on' : ''}"><input type="checkbox" value="${k}" ${on.has(k) ? 'checked' : ''}>
+      <span class="sp-ic">${ph(SPECIES_PH[k] || 'paw-print') || SPECIES[k]}</span><span class="sp-n">${k}</span></label>`).join('')}</div>
+    <div class="field sp-other" ${on.has('Outro') ? '' : 'hidden'}><label for="spOther">Qual espécie? Se for mais de uma, separe por vírgula</label>
+      <input type="text" id="spOther" placeholder="ex: furão, porco, cabra" value="${esc(others.join(', '))}"></div>`;
+}
+function bindSpeciesPicker(root, onChange) {
+  const boxes = [...root.querySelectorAll('.sp-card input')], other = root.querySelector('.sp-other'), txt = root.querySelector('#spOther');
+  const get = () => {
+    const sp = boxes.filter((b) => b.checked).map((b) => b.value);
+    const others = sp.includes('Outro') ? [...new Set(txt.value.split(/[,;\n]/).map(capSp).filter(Boolean))] : [];
+    return { sp: sp.filter((x) => x !== 'Outro' || !others.length), others };
+  };
+  boxes.forEach((b) => (b.onchange = () => {
+    b.parentElement.classList.toggle('on', b.checked);
+    if (b.value === 'Outro') { other.hidden = !b.checked; if (b.checked) txt.focus(); }
+    onChange && onChange(get());
+  }));
+  txt.oninput = () => onChange && onChange(get());
+  return get;
+}
+async function saveSpecies({ sp, others }) {
+  state.settings.species = sp.filter((x) => x !== 'Outro' || !others.length);
+  state.settings.otherSpecies = others;
+  await save();
+}
+const needsWelcome = () => !state.pets.length && !state.settings.species;
+function renderWelcome() {
+  setChrome('Meus Pets');
+  document.body.classList.add('welcoming');
+  view.innerHTML = `<div class="welcome"><div class="w-logo"><img src="icon-192.png" alt=""></div>
+    <h1>Quais pets você tem?</h1><p class="muted">Marque todos. Assim o app mostra só o que serve para eles.</p>
+    ${speciesPickerHTML([], [])}
+    <button class="btn primary w-go" id="wGo" disabled>Continuar</button>
+    <p class="small muted w-note">Dá para mudar depois em Ajustes.</p>
+    <p class="small w-note"><label class="link">Já usa o app? Importar backup<input type="file" id="impW" accept=".json,application/json" hidden></label></p></div>`;
+  const get = bindSpeciesPicker(view, (v) => ($('#wGo').disabled = !v.sp.length));
+  $('#wGo').onclick = async () => {
+    const v = get(); if (!v.sp.length) return;
+    if (v.sp.includes('Outro') && !v.others.length) { toast('Escreva qual é a espécie'); $('#spOther').focus(); return; }
+    await saveSpecies(v); document.body.classList.remove('welcoming'); go('pets'); render();
+  };
+  $('#impW').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+}
+function speciesSettingsHTML() {
+  const sel = (state.settings.species || knownSpecies().filter((x) => SPECIES[x]));
+  return `<h2>🐾 Meus tipos de pets</h2><div class="card stack"><p class="small muted" style="margin:0">O app mostra grupos de gastos, dicas, cuidados e alertas conforme os animais marcados.</p>
+    <div id="spSet">${speciesPickerHTML(sel, otherSpecies())}</div><div class="row"><button class="btn primary" id="spSave">Salvar</button></div></div>`;
+}
+function bindSpeciesSettings() {
+  const root = $('#spSet'); if (!root) return;
+  const get = bindSpeciesPicker(root);
+  $('#spSave').onclick = async () => {
+    const v = get();
+    if (v.sp.includes('Outro') && !v.others.length) { toast('Escreva qual é a espécie'); return; }
+    await saveSpecies(v); toast('Tipos de pets salvos'); renderConfig();
+  };
 }
 function bindPetsEmpty() {
   const ap = $('#addPet'); if (ap) ap.onclick = () => openPetForm();
@@ -784,9 +877,10 @@ function renderPesos() {
     pesoUI.sel = new Set((cats.length && cats.length < withW.length ? cats : withW).map((p) => p.id));
   }
   const groups = [['todos', '🐾 Todos', withW]];
-  const gatos = withW.filter((p) => p.species === 'Gato'), caes = withW.filter((p) => p.species === 'Cachorro');
-  if (gatos.length && gatos.length < withW.length) groups.push(['gatos', '🐱 Gatos', gatos]);
-  if (caes.length && caes.length < withW.length) groups.push(['caes', '🐶 Cães', caes]);
+  for (const sp of knownSpecies()) {
+    const l = withW.filter((p) => p.species === sp);
+    if (l.length && l.length < withW.length) { const t = spPlural(sp).slice(3); groups.push([scopeKey(sp), `${SPECIES[sp] || '🐾'} ${t[0].toUpperCase() + t.slice(1)}`, l]); }
+  }
   const same = (l) => l.length === pesoUI.sel.size && l.every((p) => pesoUI.sel.has(p.id));
   const periods = [['3m', '3 meses', 3], ['6m', '6 meses', 6], ['1a', '1 ano', 12], ['tudo', 'Tudo', 0]];
   const per = periods.find((x) => x[0] === pesoUI.period);
@@ -1094,7 +1188,7 @@ function openBudgetForm() {
   openModal({
     title: '🎯 Limite de gasto por mês',
     body: `<p class="muted small" style="margin-top:0">Coloque quanto quer gastar por mês em cada categoria. Deixe vazio para não ter limite. Na aba Gastos, cada barra mostra quanto do limite já foi usado no mês.</p>
-      ${EXP_CAT_NAMES.map((c) => `<div class="field" style="display:flex;align-items:center;gap:10px"><label style="flex:1;margin:0">${catIcon(c)} ${esc(c)}</label>
+      ${EXP_CAT_NAMES.filter((c) => catFits(c) || b[c]).map((c) => `<div class="field" style="display:flex;align-items:center;gap:10px"><label style="flex:1;margin:0">${catIcon(c)} ${esc(c)}</label>
         <input type="number" inputmode="decimal" step="0.01" min="0" name="${esc(c)}" value="${b[c] || ''}" placeholder="R$" style="width:120px"></div>`).join('')}`,
     onSave: async (fd) => {
       const out = {};
@@ -1108,6 +1202,7 @@ function renderConfig() {
   setChrome('Ajustes', true);
   const theme = state.settings.theme || 'auto';
   view.innerHTML = `
+  ${speciesSettingsHTML()}
   ${driveSectionHTML()}
   <h2>Backup em arquivo</h2>
   <div class="card stack">
@@ -1130,7 +1225,7 @@ function renderConfig() {
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
   <p class="muted small" style="margin-top:24px">Meus Pets · versão 1.0 · funciona offline</p>`;
-  bindDriveSection();
+  bindDriveSection(); bindSpeciesSettings();
   $('#exp').onclick = exportBackup;
   $('#imp').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
   $('#notif').onclick = enableNotifications;
@@ -1213,12 +1308,12 @@ function openContactForm(c) {
 }
 
 /* ---------------- Estoque ---------------- */
-const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Antipulgas / vermífugo': '🐜', 'Tapete higiênico': '🧻', 'Outro': '📦' };
+const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Antipulgas / vermífugo': '🐜', 'Tapete higiênico': '🧻', 'Feno': '🌿', 'Substrato / forração': '🍂', 'Outro': '📦' };
 const stockTitle = (it) => (['Outro', 'Medicamento', 'Antipulgas / vermífugo'].includes(it.kind) && it.name && it.name !== it.kind ? it.name : it.kind || it.name);
 const STOCK_UNITS = ['kg', 'g', 'L', 'mL', 'pacotes', 'sachês', 'latas', 'unidades', 'comprimidos', 'pipetas', 'doses'];
 const medNames = () => [...new Set(state.records.filter((r) => r.type === 'remedio' && r.name).map((r) => r.name.trim()))].sort();
 const STOCK_FIELDS = [
-  { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(STOCK_KINDS), req: true, half: true },
+  { k: 'kind', label: 'Tipo', t: 'select', opts: (v) => Object.keys(STOCK_KINDS).filter((k) => k === v || catFits({ 'Ração úmida / sachê': 'Ração úmida / sachê', 'Areia': 'Areia', 'Tapete higiênico': 'Tapete higiênico', 'Feno': 'Feno e verduras', 'Substrato / forração': 'Substrato e forração' }[k])), req: true, half: true },
   { k: 'name', label: 'Produto', t: 'text', half: true },
   BRAND_FIELD,
   { ...RATING_FIELD },
@@ -1459,7 +1554,7 @@ function openRestock(it) {
       it.brand = (fd.get('brand') || '').toString().trim() || null; it.liked = fd.get('liked') || null;
       it.shop = (fd.get('shop') || '').toString().trim() || it.shop || null;
       if (cost > 0) {
-        const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Antipulgas / vermífugo': 'Antipulgas e vermífugos', 'Tapete higiênico': 'Tapete higiênico' }[it.kind] || 'Outros';
+        const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Antipulgas / vermífugo': 'Antipulgas e vermífugos', 'Tapete higiênico': 'Tapete higiênico', 'Feno': 'Feno e verduras', 'Substrato / forração': 'Substrato e forração' }[it.kind] || 'Outros';
         state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, stockId: it.id, qtyBought: boughtQty, name: stockTitle(it), brand: it.brand || null, liked: it.liked || null, shop: it.shop || null, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
       }
       await save(); toast('Estoque atualizado'); render();
@@ -1498,7 +1593,7 @@ function fieldHTML(f, val) {
   const v = val ?? (f.def ? f.def() : '');
   let input;
   if (f.t === 'textarea') input = `<textarea id="${id}" name="${f.k}" ${req}>${esc(v)}</textarea>`;
-  else if (f.t === 'select') input = `<select id="${id}" name="${f.k}" ${req}>${f.req ? '' : '<option value=""></option>'}${f.opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (f.t === 'select') input = `<select id="${id}" name="${f.k}" ${req}>${f.req ? '' : '<option value=""></option>'}${(typeof f.opts === 'function' ? f.opts(v) : f.opts).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   else if (f.t === 'file') input = `${(val || []).length ? `<div class="thumbs" id="keepFiles">${val.map((fid) => `<label class="thumb"><img data-thumb="${fid}" alt=""><input type="checkbox" name="keep" value="${fid}" checked hidden><span class="x" title="Remover">×</span></label>`).join('')}</div>` : ''}
     <input id="${id}" name="${f.k}" type="file" accept="image/*,application/pdf" multiple>`;
   else {
@@ -1526,8 +1621,9 @@ function openPetForm(pet) {
   const body = `
     <div class="row" style="margin-bottom:12px">${avatarHTML(p, 'lg')}<label class="btn sm">📷 Foto<input type="file" name="photo" accept="image/*" hidden id="petPhoto"></label></div>
     ${fieldHTML({ k: 'name', label: 'Nome', t: 'text', req: true }, p.name)}
-    <div class="field-row">${fieldHTML({ k: 'species', label: 'Espécie', t: 'select', opts: Object.keys(SPECIES), req: true }, p.species)}
+    <div class="field-row">${fieldHTML({ k: 'species', label: 'Espécie', t: 'select', opts: speciesOpts(p.species), req: true }, p.species)}
     ${fieldHTML({ k: 'breed', label: 'Raça', t: 'text', ph: 'ex: SRD, Shih Tzu' }, p.breed)}</div>
+    <div id="spOtherRow" hidden>${fieldHTML({ k: 'speciesOther', label: 'Qual espécie?', t: 'text', ph: 'ex: furão, porco, cabra' }, '')}</div>
     <div class="field-row">${fieldHTML({ k: 'sex', label: 'Sexo', t: 'select', opts: ['Macho', 'Fêmea'] }, p.sex)}
     ${fieldHTML({ k: 'birth', label: 'Nascimento (aprox. se não souber)', t: 'date' }, p.birth)}</div>
     <div class="field-row">${fieldHTML({ k: 'adopted', label: 'Chegou em casa em', t: 'date' }, p.adopted)}<div></div></div>
@@ -1544,6 +1640,8 @@ function openPetForm(pet) {
   openModal({
     title: pet ? 'Editar pet' : 'Novo pet', body,
     onOpen: () => {
+      const spSel = $('#f_species'), spRow = $('#spOtherRow');
+      if (spSel && spRow) { const sync = () => (spRow.hidden = spSel.value !== 'Outro'); spSel.onchange = sync; sync(); }
       $('#petPhoto').onchange = async (e) => {
         const f = e.target.files[0]; if (!f) return;
         photo = await resizeImage(f, 400, 0.82);
@@ -1553,6 +1651,11 @@ function openPetForm(pet) {
     onSave: async (fd) => {
       const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
+      const spo = capSp(fd.get('speciesOther') || '');
+      if (data.species === 'Outro' && spo) {
+        data.species = spo;
+        if (!otherSpecies().includes(spo)) state.settings.otherSpecies = [...otherSpecies(), spo];
+      }
       data.photo = photo;
       if (pet) Object.assign(pet, data);
       else { data.id = uid(); data.created = Date.now(); state.pets.push(data); }

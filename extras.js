@@ -262,11 +262,22 @@ function alertsHTML(list) {
 
 /* ================= Rotina da casa ================= */
 const houseList = () => state.house || (state.house = []);
-const HOUSE_ICONS = ['🪣', '🔄', '💧', '🧽', '🧃', '🥣', '🛏️', '🐶', '🧹', '🪴', '🧺', '🐾'];
+const HOUSE_ICONS = ['🪣', '🔄', '💧', '🧽', '🧃', '🥣', '🛏️', '🐶', '🧹', '🪴', '🧺', '🌿', '🌡️', '🧪', '🐾'];
 function houseDefaults() {
-  const l = [['🪣', 'Limpar as caixas de areia', 1], ['🔄', 'Trocar toda a areia e lavar as caixas', 15], ['💧', 'Trocar a água / completar a fonte', 1],
-    ['🧽', 'Lavar a fonte de água', 7], ['🧃', 'Trocar o filtro da fonte', 30], ['🥣', 'Lavar comedouros e potes de água', 2], ['🛏️', 'Lavar caminhas e mantas', 15]];
-  if (state.pets.some((p) => p.species === 'Cachorro')) l.push(['🐶', 'Recolher o cocô do quintal', 1]);
+  const l = [];
+  const cat = hasSp('Gato'), dog = onlySp('Cachorro'), cage = hasSp('Ave', 'Coelho', 'Roedor') && knownSpecies().length > 0;
+  if (cat) l.push(['🪣', 'Limpar as caixas de areia', 1], ['🔄', 'Trocar toda a areia e lavar as caixas', 15], ['💧', 'Trocar a água / completar a fonte', 1],
+    ['🧽', 'Lavar a fonte de água', 7], ['🧃', 'Trocar o filtro da fonte', 30]);
+  else if (dog || cage) l.push(['💧', 'Trocar a água dos potes', 1]);
+  if (cat || dog || cage) l.push(['🥣', 'Lavar comedouros e potes de água', 2]);
+  if (cat || dog) l.push(['🛏️', 'Lavar caminhas e mantas', 15]);
+  if (dog) l.push(['🐶', 'Recolher o cocô do quintal', 1]);
+  if (cage) l.push(['🧹', 'Limpar a gaiola (fezes e restos de comida)', 1], ['🔄', 'Lavar a gaiola e trocar a forração', 7]);
+  if (onlySp('Coelho') || onlySp('Roedor')) l.push(['🌿', 'Repor o feno', 1]);
+  if (onlySp('Peixe')) l.push(['💧', 'Trocar parte da água do aquário', 7], ['🧽', 'Limpar o filtro do aquário', 30], ['🧪', 'Testar a água do aquário', 15]);
+  if (onlySp('Réptil') || onlySp('Tartaruga')) l.push(['🌡️', 'Conferir a temperatura do terrário', 1], ['🧹', 'Limpar o terrário', 7]);
+  if (onlySp('Tartaruga')) l.push(['💧', 'Trocar a água da tartaruga', 7]);
+  if (!l.length) l.push(['💧', 'Trocar a água', 1], ['🥣', 'Lavar comedouros e potes de água', 2]);
   return l.map(([icon, name, every]) => ({ id: uid(), icon, name, every, last: null, log: [] }));
 }
 const houseDue = (t) => (t.last ? addDays(t.last, Number(t.every) || 1) : today());
@@ -485,7 +496,7 @@ const TOX_FOODS = [
 ];
 const TOX_PRODUCTS = [
   ['Paracetamol', 'muito tóxico para gatos, mesmo em dose pequena'], ['Ibuprofeno, diclofenaco, nimesulida e aspirina', 'nunca dar remédio de gente sem o vet mandar'],
-  ['Antipulgas de cachorro com permetrina', 'NUNCA usar em gato. Evite que os gatos lambam a Amora logo depois da aplicação'],
+  ['Antipulgas de cachorro com permetrina', 'NUNCA usar em gato. Evite que o gato lamba o cachorro logo depois da aplicação'],
   ['Óleos essenciais (melaleuca, eucalipto, citronela…)', 'gatos são muito sensíveis, inclusive em difusor'], ['Água sanitária, desinfetante com fenol/creolina, naftalina', ''],
   ['Veneno de rato e inseticidas', 'leve a embalagem ao veterinário'], ['Cigarro e nicotina', ''],
 ];
@@ -495,6 +506,50 @@ const TOX_PLANTS = [
   ['Espirradeira (oleandro)', 'muito tóxica para o coração'], ['Cica / sagu-de-jardim', 'muito tóxica para o fígado'], ['Babosa (aloe)', ''], ['Bulbos de tulipa e narciso', ''],
   ['Hortênsia', ''], ['Bico-de-papagaio', 'irritação leve'], ['Aspargo-samambaia', ''],
 ];
+/* Listas por espécie (aparecem conforme os animais do tutor) */
+const TOX_BIRDS = [
+  ['Abacate', 'muito tóxico para aves, mesmo pouco'], ['Chocolate, café e cafeína', ''], ['Sal e salgadinhos', ''], ['Bebida alcoólica', ''],
+  ['Fumaça de panela antiaderente (teflon) superaquecida', 'pode matar em minutos: mantenha a ave longe da cozinha'],
+  ['Aerossóis, velas perfumadas, cigarro e produtos de limpeza com cheiro forte', 'o pulmão das aves é muito sensível'],
+  ['Caroços e sementes de maçã, pera, cereja e pêssego', ''], ['Chumbo e zinco', 'tintas velhas, gaiolas enferrujadas, bijuterias e brinquedos de metal'],
+];
+const TOX_SMALL = [
+  ['Antibiótico ou remédio de outro animal', 'vários antibióticos comuns (amoxicilina, por exemplo) podem matar coelhos e roedores. Só o que o vet de exóticos receitar'],
+  ['Antipulgas com fipronil', 'não use em coelhos'], ['Chocolate, doces, pão e biscoito', ''], ['Cebola, alho e alho-poró', ''], ['Abacate', ''],
+  ['Folhas e brotos de batata e de tomate', ''], ['Feijão cru', ''], ['Ruibarbo', ''],
+  ['Alface americana em excesso', 'causa diarreia; prefira folhas escuras'], ['Fios elétricos', 'eles roem: proteja os fios'],
+];
+const TOX_REPT = [
+  ['Vaga-lume', 'muito tóxico para lagartos (como o dragão-barbudo)'], ['Insetos pegos na rua', 'podem ter veneno ou inseticida'], ['Abacate', ''], ['Ruibarbo', ''],
+  ['Ivermectina', 'pode matar tartarugas e jabutis'], ['Remédio de outro animal', 'só com receita do vet de répteis'],
+];
+const TOX_FISH = [
+  ['Aerossóis, inseticidas e perfumes perto do aquário', ''], ['Sabão, detergente e água sanitária', 'nunca lave nada do aquário com eles'],
+  ['Água da torneira sem anticloro', ''], ['Comida em excesso', 'a sobra apodrece e vira amônia'], ['Remédio de aquário em dose errada', 'siga a bula e tire o carvão do filtro só se ela pedir'],
+  ['Objetos de metal e enfeites não próprios para aquário', ''],
+];
+function emergSignsHTML() {
+  const L = ['Dificuldade para respirar ou desmaio', 'Convulsão ou fraqueza muito forte', 'Sangramento que não para, queda, atropelamento ou mordida', 'Comeu algo tóxico (veja as listas abaixo)'];
+  if (hasSp('Gato', 'Cachorro')) L.push('Vômitos ou diarreia que não param, ou com sangue', 'Olho machucado, muito vermelho ou fechado');
+  if (hasSp('Gato')) L.push('Gato respirando pela boca', '<b>Gato fazendo força na caixa de areia sem sair xixi</b> (principalmente machos)', 'Gato mais de 24 h sem comer');
+  if (hasSp('Cachorro')) L.push('Barriga inchada e dura, com tentativa de vomitar sem sair nada (cães)');
+  if (onlySp('Coelho')) L.push('<b>Coelho sem comer ou sem fazer cocô por mais de 12 horas</b>', 'Coelho com a cabeça torta ou andando em círculos');
+  if (onlySp('Roedor')) L.push('Roedor sem comer, muito parado ou com o bumbum molhado (diarreia)');
+  if (onlySp('Ave')) L.push('<b>Ave no fundo da gaiola</b>, de penas arrepiadas ou balançando a cauda ao respirar', 'Ave sangrando (pena quebrada sangra muito)');
+  if (onlySp('Réptil') || onlySp('Tartaruga')) L.push('Réptil respirando de boca aberta ou com bolhas no nariz', 'Olhos inchados ou fechados, ou casco mole ou rachado');
+  if (onlySp('Peixe')) L.push('Peixes respirando na superfície ou boiando de lado: teste e troque parte da água já');
+  return `<div class="card"><ul class="tight">${L.map((x) => `<li>${x}</li>`).join('')}</ul></div>`;
+}
+function emergToxGroups() {
+  const g = [];
+  if (hasSp('Gato', 'Cachorro')) g.push(['🍫 Alimentos (cães e gatos)', TOX_FOODS], ['💊 Remédios e produtos (cães e gatos)', TOX_PRODUCTS], ['🪴 Plantas (cães e gatos)', TOX_PLANTS]);
+  if (onlySp('Ave')) g.push(['🐦 Para aves', TOX_BIRDS]);
+  if (onlySp('Coelho') || onlySp('Roedor')) g.push(['🐰 Para coelhos e roedores', TOX_SMALL]);
+  if (onlySp('Réptil') || onlySp('Tartaruga')) g.push(['🦎 Para répteis e tartarugas', TOX_REPT]);
+  if (onlySp('Peixe')) g.push(['🐟 Para peixes', TOX_FISH]);
+  if (!g.length) g.push(['🍫 Alimentos', TOX_FOODS], ['💊 Remédios e produtos', TOX_PRODUCTS], ['🪴 Plantas', TOX_PLANTS]);
+  return g;
+}
 function renderEmergencia() {
   setChrome('Emergência', 'home');
   const cs = state.contacts.filter((c) => c.phone && (c.kind === 'Clínica 24h' || c.kind === 'Veterinário'))
@@ -513,30 +568,21 @@ function renderEmergencia() {
       <div class="s">Ligação grátis, 24 h. Encaminha para o centro de informação toxicológica (CIATox) da sua região. Para o seu pet, ligue também para o veterinário.</div>
       <div class="row" style="margin-top:8px"><a class="btn sm" href="tel:08007226001">📞 Ligar</a></div></div></div></div>
     ${!cs.some((c) => c.kind === 'Clínica 24h') ? `<div class="row" style="margin-top:8px"><button class="btn sm primary" id="eAdd">+ Cadastrar minha clínica 24h</button></div>` : ''}
-    <div class="row" style="margin-top:8px"><a class="btn" href="https://www.google.com/maps/search/cl%C3%ADnica+veterin%C3%A1ria+24+horas" target="_blank" rel="noopener">🔎 Clínica 24h perto de mim</a></div>
+    <div class="row" style="margin-top:8px"><a class="btn" href="https://www.google.com/maps/search/cl%C3%ADnica+veterin%C3%A1ria+24+horas" target="_blank" rel="noopener">🔎 Clínica 24h perto de mim</a>${knownSpecies().some((x) => !['Gato', 'Cachorro'].includes(x)) ? `<a class="btn" href="https://www.google.com/maps/search/veterin%C3%A1rio+de+animais+ex%C3%B3ticos" target="_blank" rel="noopener">🔎 Vet de exóticos perto de mim</a>` : ''}</div>
 
     <h2>🚑 Vá ao veterinário já se…</h2>
-    <div class="card"><ul class="tight">
-      <li>Dificuldade para respirar, respiração pela boca (em gato) ou língua roxa</li>
-      <li>Convulsão, desmaio ou fraqueza muito forte</li>
-      <li><b>Gato fazendo força na caixa de areia sem sair xixi</b> (principalmente machos)</li>
-      <li>Vômitos ou diarreia que não param, ou com sangue</li>
-      <li>Gato mais de 24 h sem comer</li>
-      <li>Barriga inchada e dura, com tentativa de vomitar sem sair nada (cães)</li>
-      <li>Atropelamento, queda, mordida ou sangramento que não para</li>
-      <li>Comeu algo tóxico (veja as listas abaixo)</li>
-      <li>Olho machucado, muito vermelho ou fechado</li></ul></div>
+    ${emergSignsHTML()}
     <h2>🧯 Enquanto isso</h2>
     <div class="card"><ul class="tight">
       <li><b>Não provoque vômito</b> sem orientação do veterinário</li>
       <li>Não dê remédio de gente</li>
       <li>Leve a embalagem do que ele comeu ou do produto</li>
-      <li>Transporte em caixa de transporte ou enrolado numa toalha, com calma</li>
+      <li>Transporte em caixa de transporte ou enrolado numa toalha, com calma${onlySp('Ave') || onlySp('Réptil') || onlySp('Tartaruga') || onlySp('Coelho') ? '. Aves, répteis e coelhos precisam ficar aquecidos no caminho' : ''}</li>
       <li>Use o botão 🩺 <b>Vou ao vet</b> na tela do pet para mostrar o histórico</li></ul></div>
 
-    <h2>☠️ Tóxicos para cães e gatos</h2>
-    <input type="search" id="txs" placeholder="Procurar (ex: chocolate, lírio, paracetamol)" class="search">
-    ${tox('🍫 Alimentos', TOX_FOODS)}${tox('💊 Remédios e produtos', TOX_PRODUCTS)}${tox('🪴 Plantas', TOX_PLANTS)}
+    <h2>☠️ Tóxicos para os seus pets</h2>
+    <input type="search" id="txs" placeholder="Procurar (ex: chocolate, abacate, remédio)" class="search">
+    ${emergToxGroups().map(([t, l]) => tox(t, l)).join('')}
     <p class="muted small">Lista de referência, não substitui o veterinário. Se tiver dúvida se algo é tóxico, ligue para ele.</p>`;
   const ea = $('#eAdd'); if (ea) ea.onclick = () => { openContactForm(); setTimeout(() => { const k = $('#f_kind'); if (k) k.value = 'Clínica 24h'; const h = $('#f_hours'); if (h) h.value = '24 horas'; }, 0); };
   $('#txs').oninput = (e) => {
@@ -636,8 +682,10 @@ async function lostCanvas(p, L) {
   g.fillStyle = '#d62f4b'; g.fillRect(0, 0, W, 230);
   g.fillStyle = '#ffffff'; font(900, 120); center('PROCURA-SE', 150);
   const fem = p.sex === 'Fêmea';
-  const sp = { Gato: fem ? 'GATA' : 'GATO', Cachorro: fem ? 'CACHORRA' : 'CACHORRO' }[p.species] || 'PET';
-  font(700, 42); center(`${sp} PERDID${fem ? 'A' : 'O'}`, 205);
+  const spW = { Gato: fem ? 'GATA' : 'GATO', Cachorro: fem ? 'CACHORRA' : 'CACHORRO', Coelho: fem ? 'COELHA' : 'COELHO', Ave: 'AVE', Tartaruga: 'TARTARUGA', Roedor: 'PET', Réptil: 'PET', Peixe: 'PET', Outro: 'PET' }[p.species]
+    || String(p.species || 'PET').toUpperCase();
+  const femW = ['AVE', 'TARTARUGA'].includes(spW) || fem;
+  font(700, 42); center(`${spW} PERDID${femW ? 'A' : 'O'}`, 205);
   // foto
   const ph = { x: 120, y: 270, w: 1000, h: 760 };
   g.fillStyle = '#f3e6ea'; g.beginPath(); g.roundRect(ph.x, ph.y, ph.w, ph.h, 30); g.fill();
@@ -1036,7 +1084,13 @@ function lifeStage(p) {
   const m = ageMonths(p);
   if (m == null) return { k: 'adulto', label: 'Adulto', guess: true };
   const y = m / 12;
+  const sp = p.species;
+  if (sp === 'Peixe') return { k: 'adulto', label: 'Adulto' };
+  if (sp === 'Coelho') return m < 6 ? { k: 'filhote', label: 'Filhote' } : y < 5 ? { k: 'adulto', label: 'Adulto' } : { k: 'idoso', label: 'Idoso (5+ anos)' };
+  if (sp === 'Roedor') return m < 3 ? { k: 'filhote', label: 'Filhote' } : y < 2 ? { k: 'adulto', label: 'Adulto' } : { k: 'idoso', label: 'Idoso (2+ anos)' };
+  if (sp === 'Ave') return m < 6 ? { k: 'filhote', label: 'Filhote' } : { k: 'adulto', label: 'Adulto' };
   if (y < 1) return { k: 'filhote', label: 'Filhote' };
+  if (!isDog(p) && !isCat(p)) return { k: 'adulto', label: 'Adulto' };
   if (isDog(p)) return y < 7 ? { k: 'adulto', label: 'Adulto' } : { k: 'idoso', label: 'Idoso' };
   if (!isCat(p)) return y < 7 ? { k: 'adulto', label: 'Adulto' } : { k: 'idoso', label: 'Idoso' };
   return y < 7 ? { k: 'adulto', label: 'Adulto' } : y < 11 ? { k: 'maduro', label: 'Maduro (7 a 10 anos)' } : { k: 'idoso', label: 'Idoso' };
@@ -1077,7 +1131,74 @@ const STAGE_TIPS = {
       ['🚶', 'Exercício', 'Passeios mais curtos e mais vezes por dia.']],
   },
 };
-const tipsFor = (p) => { const t = STAGE_TIPS[isDog(p) ? 'cao' : 'gato']; const st = lifeStage(p); return t[st.k] || t.adulto; };
+Object.assign(STAGE_TIPS, {
+  coelho: {
+    filhote: [['🌿', 'Feno à vontade', 'Desde pequeno: o feno é a base da alimentação e gasta os dentes, que crescem a vida toda.'],
+      ['🥣', 'Alimentação', 'Ração própria para coelho e verduras introduzidas aos poucos, uma de cada vez.'],
+      ['🩺', 'Veterinário', 'Uma consulta com veterinário de animais exóticos logo no começo.'],
+      ['✂️', 'Castração', 'Converse com o vet sobre a idade certa (nas fêmeas, protege contra câncer de útero).']],
+    adulto: [['🌿', 'Feno à vontade', 'É a maior parte da dieta. Verduras folhosas todo dia, ração com moderação e fruta só como petisco.'],
+      ['🦷', 'Dentes', 'Crescem sempre. Babar, comer menos ou escolher comida pede consulta.'],
+      ['⚠️', 'Atenção', 'Parou de comer ou de fazer cocô por mais de 12 horas é emergência.'],
+      ['🏃', 'Espaço', 'Precisa sair da gaiola e correr todo dia, em local seguro (cuidado com fios).'],
+      ['🩺', 'Check-up', 'Uma consulta por ano com veterinário de exóticos.']],
+    idoso: [['🩺', 'Check-up', 'Consulta a cada 6 meses, olhando dentes, peso e articulações.'],
+      ['⚖️', 'Peso', 'Pese todo mês: emagrecer pode ser problema nos dentes.'],
+      ['🏠', 'Casa', 'Piso que não escorrega e caixa de areia de borda baixa.']],
+  },
+  roedor: {
+    filhote: [['🥣', 'Alimentação', 'Ração própria da espécie (hamster, porquinho-da-índia, chinchila e gerbil comem coisas diferentes).'],
+      ['🤲', 'Manuseio', 'Pegue com calma e perto do chão para ele se acostumar sem cair.']],
+    adulto: [['🥣', 'Alimentação', 'Ração da espécie. Porquinho-da-índia precisa de vitamina C todo dia e de feno à vontade.'],
+      ['🦷', 'Dentes', 'Crescem sempre: dê feno e madeira própria para roer.'],
+      ['🏠', 'Gaiola', 'Espaçosa e limpa, com forração sem pó. Evite serragem de pinho ou cedro, de cheiro forte.'],
+      ['🛁', 'Banho', 'Chinchila toma banho de pó, nunca de água. Hamster também não precisa de banho de água.'],
+      ['🩺', 'Check-up', 'Uma consulta por ano com veterinário de exóticos.']],
+    idoso: [['🩺', 'Check-up', 'Consulta a cada 6 meses: caroços, dentes e peso merecem atenção.'],
+      ['⚖️', 'Peso', 'Pese toda semana ou a cada 15 dias. Em bicho pequeno, poucos gramas fazem diferença.']],
+  },
+  ave: {
+    filhote: [['🥣', 'Alimentação', 'Papinha de filhote só com orientação: errar a temperatura ou a quantidade machuca o papo.'],
+      ['🩺', 'Veterinário', 'Uma consulta com veterinário de aves logo no começo.']],
+    adulto: [['🥣', 'Alimentação', 'Ração extrusada da espécie com legumes e verduras. Só semente fica pobre em nutrientes.'],
+      ['☀️', 'Sol', 'Banho de sol todo dia (com sombra e água por perto) ou lâmpada UVB.'],
+      ['🏠', 'Gaiola', 'Grande, com poleiros de grossuras diferentes, longe da cozinha e de correntes de vento.'],
+      ['🧸', 'Companhia', 'Brinquedos e conversa todo dia evitam tédio e arrancar as penas.'],
+      ['⚠️', 'Atenção', 'Ave doente esconde os sintomas: penas arrepiadas e muito tempo quieta é sinal de alerta.'],
+      ['🩺', 'Check-up', 'Uma consulta por ano com veterinário de aves.']],
+  },
+  peixe: {
+    adulto: [['💧', 'Água', 'Troque de 10% a 25% da água por semana, sempre com anticloro e na mesma temperatura.'],
+      ['🧪', 'Testes', 'Teste amônia, nitrito e pH de vez em quando, principalmente se algum peixe ficar diferente.'],
+      ['🥣', 'Alimentação', 'Pouca comida: o que comerem em 2 a 3 minutos. Sobra estraga a água.'],
+      ['🔄', 'Filtro', 'Lave a mídia do filtro com água do próprio aquário, nunca da torneira.'],
+      ['🌡️', 'Temperatura', 'Peixe tropical precisa de termostato e temperatura estável.']],
+  },
+  reptil: {
+    filhote: [['🥣', 'Alimentação', 'Filhotes comem mais vezes que adultos. Siga o que o veterinário indicar para a espécie.']],
+    adulto: [['🌡️', 'Temperatura', 'Terrário com um lado quente e um lado mais fresco, com termômetro dos dois lados.'],
+      ['☀️', 'Luz UVB', 'Lâmpada UVB todo dia. Troque no prazo do fabricante: ela perde força mesmo acesa.'],
+      ['🦴', 'Cálcio', 'Suplemento de cálcio e vitamina D3 conforme a espécie.'],
+      ['🐛', 'Insetos', 'Só insetos de criação. Os da rua podem ter veneno, e vaga-lume é tóxico.'],
+      ['🩺', 'Check-up', 'Uma consulta por ano com veterinário de répteis.']],
+  },
+  tartaruga: {
+    filhote: [['🥣', 'Alimentação', 'Filhotes comem todo dia. Siga o que o veterinário indicar para a espécie.']],
+    adulto: [['💧', 'Água', 'Tartaruga aquática precisa de água filtrada e trocada com frequência, e de uma área seca para se aquecer.'],
+      ['☀️', 'Luz UVB', 'Lâmpada UVB e de aquecimento todo dia, ou sol com sombra disponível.'],
+      ['🐢', 'Casco', 'Casco mole ou deformado é sinal de falta de UVB ou de cálcio.'],
+      ['🥣', 'Alimentação', 'Dieta própria da espécie: jabuti come verduras e legumes; tigre-d\'água come ração e proteína.'],
+      ['🩺', 'Check-up', 'Uma consulta por ano com veterinário de répteis.']],
+  },
+  outro: {
+    adulto: [['🩺', 'Veterinário', 'Procure um veterinário que atenda essa espécie (de animais exóticos ou silvestres) e faça uma consulta por ano.'],
+      ['🥣', 'Alimentação', 'Siga a dieta própria da espécie, indicada pelo veterinário.'],
+      ['⚖️', 'Peso', 'Pese todo mês: mudar de peso sem motivo é um aviso.']],
+  },
+});
+const SP_TIPS_KEY = { Cachorro: 'cao', Gato: 'gato', Coelho: 'coelho', Roedor: 'roedor', Ave: 'ave', Peixe: 'peixe', Réptil: 'reptil', Tartaruga: 'tartaruga' };
+const tipsFor = (p) => { const t = STAGE_TIPS[SP_TIPS_KEY[p.species] || 'outro']; const st = lifeStage(p); return t[st.k] || t.adulto; };
+const canFoodCalc = (p) => isDog(p) || isCat(p);
 function checkupInfo(p) {
   const st = lifeStage(p);
   const every = st.k === 'idoso' ? 6 : 12;
@@ -1085,7 +1206,7 @@ function checkupInfo(p) {
   const sa = recsOf(p.id, 'saude');
   const lastC = sa.find((r) => r.kind === 'Consulta');
   const lastE = sa.find((r) => r.kind === 'Exame');
-  const mk = (last, months) => { if (st.k === 'filhote') return null; if (!last) return { never: true }; const due = addMonthsTo(last.date, months); return { last: last.date, due, days: diffDays(due, today()) }; };
+  const mk = (last, months) => { if (st.k === 'filhote' || p.species === 'Peixe') return null; if (!last) return { never: true }; const due = addMonthsTo(last.date, months); return { last: last.date, due, days: diffDays(due, today()) }; };
   return { st, every, check: mk(lastC, every), exam: needExam ? mk(lastE, every) : null };
 }
 function checkupDueList() {
@@ -1127,7 +1248,7 @@ function stageCardHTML(p) {
   const line = (x, what) => !x ? '' : x.never ? `<div class="small">🩺 ${what}: nenhum registrado (recomendado a cada ${c.every} meses)</div>`
     : `<div class="small">🩺 ${what}: último em ${fmtD(x.last)} · próximo ${fmtD(x.due)} <span class="badge ${x.days < 0 ? 'bad' : x.days <= 30 ? 'warn' : ''}">${relDays(x.due)}</span></div>`;
   return `<div class="card stage-card"><div class="row" style="justify-content:space-between;align-items:center"><b>🌱 Fase da vida: ${esc(c.st.label)}</b>
-      <button class="btn sm" data-foodcalc="${p.id}">🧮 Quanto dar de ração</button></div>
+      ${canFoodCalc(p) ? `<button class="btn sm" data-foodcalc="${p.id}">🧮 Quanto dar de ração</button>` : ''}</div>
     ${c.st.guess ? '<div class="small muted">Sem data de nascimento: considerei adulto. Cadastre em Editar para dicas certas.</div>' : ''}
     ${line(c.check, 'Check-up')}${line(c.exam, 'Exames de sangue e urina')}
     <details style="margin-top:6px"><summary class="small"><b>Dicas para esta fase</b></summary>
