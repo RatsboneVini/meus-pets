@@ -355,16 +355,34 @@ function groupReminders(list) {
 function reminderList(list, showPet = true) {
   return `<div class="list">${(showPet ? groupReminders(list) : list.map((x) => [x])).map((g) => reminderItem(g, showPet)).join('')}</div>`;
 }
-function reminderItem(g, showPet = true, compact = false) {
+/* Cor por tipo de compromisso (Agenda) */
+const TCATS = { vac: ['Vacina', 'syringe'], par: ['Vermífugo e antipulgas', 'bug'], med: ['Remédio', 'pill'], vet: ['Consulta e exame', 'stethoscope'], evt: ['Compromisso', 'calendar-dots'], out: ['Banho e outros cuidados', 'bathtub'], party: ['Data especial', 'paw-print'] };
+function tcat(r) {
+  if (!r) return 'party';
+  if (r.type === 'vacina') return 'vac';
+  if (r.type === 'cuidado' && /Vermífugo|Antipulgas/.test(r.kind || '')) return 'par';
+  if (r.type === 'remedio') return 'med';
+  if (r.type === 'saude') return 'vet';
+  if (r.type === 'evento') return 'evt';
+  return 'out';
+}
+const tcatLegend = (keys) => `<div class="tlegend">${(keys || ['vac', 'par', 'med', 'vet', 'evt', 'out']).map((k) => `<span class="tl tc-${k}"><i></i>${TCATS[k][0]}</span>`).join('')}</div>`;
+const miniPets = (pets) => `<span class="minis">${pets.slice(0, 5).map((p) => avatarHTML(p, 'mini')).join('')}${pets.length > 5 ? `<b>+${pets.length - 5}</b>` : ''}</span>`;
+function agendaList(list) {
+  return `<div class="list agenda">${groupReminders(list).map((g) => reminderItem(g, true, false, true)).join('')}</div>`;
+}
+function reminderItem(g, showPet = true, compact = false, typed = false) {
   const x = g[0];
   const d = diffDays(x.when, today());
   const badge = d < 0 ? `<span class="badge bad">Atrasado · ${relDays(x.when)}</span>`
     : d <= 7 ? `<span class="badge warn">${relDays(x.when)}</span>` : `<span class="badge">${relDays(x.when)}</span>`;
   const names = g.map((y) => y.pet.name).join(', ');
-  return `<div class="item" ${g.length === 1 ? `data-rec="${x.r.id}"` : ''}>
-    ${icoHTML(x.r)}
+  const tc = typed ? tcat(x.r) : '';
+  return `<div class="item ${tc ? 'typed tc-' + tc : ''}" ${g.length === 1 ? `data-rec="${x.r.id}"` : ''}>
+    ${tc ? `<div class="ico">${ph(KIND_PH[x.r.kind] || TCATS[tc][1])}</div>` : icoHTML(x.r)}
     <div class="body"><div class="t">${esc(reminderLabel(x))}</div>
-      <div class="s">${showPet ? `<b>${esc(names)}</b>${compact && !x.r.time ? '' : ' · '}` : ''}${compact ? (x.r.time ? 'às ' + esc(x.r.time) : '') : fmtD(x.when) + (x.r.time ? ' às ' + esc(x.r.time) : '')}</div></div>
+      ${tc ? `<div class="s tcl">${TCATS[tc][0]}</div>` : ''}
+      <div class="s">${tc ? miniPets(g.map((y) => y.pet)) : ''}${showPet ? `<b>${esc(names)}</b>${compact && !x.r.time ? '' : ' · '}` : ''}${compact ? (x.r.time ? 'às ' + esc(x.r.time) : '') : fmtD(x.when) + (x.r.time ? ' às ' + esc(x.r.time) : '')}</div></div>
     <div class="right">${compact ? '' : badge}<div style="margin-top:6px"><button class="btn sm" data-done="${g.map((y) => y.r.id).join(',')}">✓ Feito</button></div></div>
   </div>`;
 }
@@ -890,8 +908,9 @@ function renderAgenda() {
   }
   h += `<div class="row"><button class="btn sm" id="ics">📲 Enviar lembretes para o calendário do celular</button>
     <button class="btn sm" id="notif">🔔 Ativar avisos</button></div>`;
-  if (late.length) h += `<h2>Atrasados <span class="badge bad">${late.length}</span></h2>${reminderList(late)}`;
-  h += `<h2>Próximos</h2>` + (next.length ? reminderList(next)
+  h += tcatLegend();
+  if (late.length) h += `<h2>Atrasados <span class="badge bad">${late.length}</span></h2>${agendaList(late)}`;
+  h += `<h2>Próximos</h2>` + (next.length ? agendaList(next)
     : `<div class="empty"><div class="big">📅</div><p>Sem compromissos. Ao registrar vacinas, cuidados ou consultas, preencha a "próxima data" para criar lembretes.</p></div>`);
   view.innerHTML = h;
   view.querySelectorAll('[data-am]').forEach((b) => (b.onclick = () => { agendaMode = b.dataset.am; renderAgenda(); }));

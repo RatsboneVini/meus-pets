@@ -454,19 +454,20 @@ function renderCalendar(box) {
   for (let i = 0; i < first.getDay(); i++) cells += '<span></span>';
   for (let d = 1; d <= daysIn; d++) {
     const ds = `${m}-${pad(d)}`, l = byDay[ds] || [];
-    const pets = [...new Set(l.map((e) => e.pet))];
+    const kinds = [...new Set(l.map((e) => (e.party ? 'party' : tcat(e.r))))];
     cells += `<button class="cday ${ds === today() ? 'today' : ''} ${ds === calState.day ? 'sel' : ''} ${l.some((e) => !e.done && ds < today() && !e.party) ? 'late' : ''}" data-cday="${ds}">
-      <span class="n">${d}</span><span class="dots">${pets.slice(0, 4).map(dot).join('')}${pets.length > 4 ? '<b>+</b>' : ''}${l.some((e) => e.party) ? '🎂' : ''}</span></button>`;
+      <span class="n">${d}</span><span class="dots">${kinds.filter((k) => k !== 'party').slice(0, 4).map((k) => `<i class="tdot tc-${k}"></i>`).join('')}${l.some((e) => e.party) ? '🎂' : ''}</span></button>`;
   }
   const sel = calState.day && calState.day.startsWith(m) ? calState.day : (today().startsWith(m) ? today() : '');
   const dayList = sel ? (byDay[sel] || []) : [];
-  box.innerHTML = `<div class="calhead"><button class="btn sm" id="cPrev">‹</button><b>${esc(title[0].toUpperCase() + title.slice(1))}</b><button class="btn sm" id="cNext">›</button></div>
+  box.innerHTML = tcatLegend() + `<div class="calhead"><button class="btn sm" id="cPrev">‹</button><b>${esc(title[0].toUpperCase() + title.slice(1))}</b><button class="btn sm" id="cNext">›</button></div>
     <div class="chips" style="flex-wrap:wrap;margin:8px 0"><button class="chip ${!calState.pet ? 'active' : ''}" data-cpet="">Todos</button>${state.pets.map((p) =>
-      `<button class="chip ${calState.pet === p.id ? 'active' : ''}" data-cpet="${p.id}">${dot(p)}${esc(p.name)}</button>`).join('')}</div>
+      `<button class="chip ${calState.pet === p.id ? 'active' : ''}" data-cpet="${p.id}">${avatarHTML(p, 'mini')} ${esc(p.name)}</button>`).join('')}</div>
     <div class="cal"><span class="wd">D</span><span class="wd">S</span><span class="wd">T</span><span class="wd">Q</span><span class="wd">Q</span><span class="wd">S</span><span class="wd">S</span>${cells}</div>
-    ${sel ? `<h2>${fmtD(sel)}</h2>` + (dayList.length ? `<div class="list">${dayList.map((e) => `<div class="item ${e.done ? '' : 'pending'}" ${e.r ? `data-rec="${e.r.id}"` : ''}>
-      <div class="ico" style="background:${petHex(e.pet)}22">${petIcon(e.pet)}</div><div class="body"><div class="t">${esc(e.label)}</div>
-      <div class="s">${dot(e.pet)}${esc(e.pet.name)} · ${e.party ? 'data especial' : e.done ? 'registrado' : 'lembrete'}</div></div></div>`).join('')}</div>` : '<p class="muted">Nada neste dia.</p>') : '<p class="muted small">Toque num dia para ver o que tem nele.</p>'}`;
+    ${sel ? `<h2>${fmtD(sel)}</h2>` + (dayList.length ? `<div class="list agenda">${dayList.map((e) => { const k = e.party ? 'party' : tcat(e.r); return `<div class="item typed tc-${k} ${e.done ? '' : 'pending'}" ${e.r ? `data-rec="${e.r.id}"` : ''}>
+      <div class="ico">${e.party ? '🎂' : ph((e.r && KIND_PH[e.r.kind]) || TCATS[k][1])}</div><div class="body"><div class="t">${esc(e.label.replace(/^\S+\s/, (m) => (/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(m) ? '' : m)))}</div>
+      <div class="s tcl">${TCATS[k][0]}</div>
+      <div class="s">${miniPets([e.pet])}<b>${esc(e.pet.name)}</b> · ${e.party ? 'data especial' : e.done ? 'registrado' : 'lembrete'}</div></div></div>`; }).join('')}</div>` : '<p class="muted">Nada neste dia.</p>') : '<p class="muted small">Toque num dia para ver o que tem nele.</p>'}`;
   const shift = (n) => { const d = new Date(y, mo - 1 + n, 1); calState.month = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; calState.day = ''; renderCalendar(box); };
   $('#cPrev').onclick = () => shift(-1); $('#cNext').onclick = () => shift(1);
   box.querySelectorAll('[data-cday]').forEach((b) => (b.onclick = () => { calState.day = b.dataset.cday; renderCalendar(box); }));
