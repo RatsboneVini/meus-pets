@@ -652,7 +652,7 @@ function renderEmergencia() {
       <li>Não dê remédio de gente</li>
       <li>Leve a embalagem do que ele comeu ou do produto</li>
       <li>Transporte em caixa de transporte ou enrolado numa toalha, com calma${onlySp('Ave') || onlySp('Réptil') || onlySp('Tartaruga') || onlySp('Coelho') ? '. Aves, répteis e coelhos precisam ficar aquecidos no caminho' : ''}</li>
-      <li>Use o botão 🩺 <b>Vou ao vet</b> na tela do pet para mostrar o histórico</li></ul></div>
+      <li>Use o botão ${ph('stethoscope', 'inl')} <b>Vou ao vet</b> na tela do pet para mostrar o histórico</li></ul></div>
 
     <h2>☠️ Tóxicos para os seus pets</h2>
     <input type="search" id="txs" placeholder="Procurar (ex: chocolate, abacate, remédio)" class="search">

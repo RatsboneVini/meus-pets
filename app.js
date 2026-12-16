@@ -495,7 +495,7 @@ function homeHelloHTML(late, soon) {
   if (late.length) bits.push(`${late.length} atrasado${late.length > 1 ? 's' : ''}`);
   if (todayN) bits.push(`${todayN} para hoje`);
   if (left) bits.push(`${left} dose${left > 1 ? 's' : ''} de remédio`);
-  return `<div class="hello"><div class="hello-t">${hi}! 🐾</div><div class="hello-d">${d[0].toUpperCase() + d.slice(1)}</div>
+  return `<div class="hello"><div class="hello-t">${hi}! <span class="emo">${ph('paw-print', 'inl')}</span></div><div class="hello-d">${d[0].toUpperCase() + d.slice(1)}</div>
     <div class="hello-s">${bits.length ? 'Hoje: ' + bits.join(' · ') : 'Tudo em dia com os ' + state.pets.length + ' pets 💕'}</div></div>`;
 }
 function petsEmptyHTML() {
@@ -1979,7 +1979,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v40';
+const APP_VER = 'v41';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
