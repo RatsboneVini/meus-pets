@@ -427,3 +427,4 @@ body.welcoming .tabbar, body.welcoming #emergBtn, body.welcoming #searchBtn { di
 .w-note { text-align: center; margin: 10px 0 0; }
 .link { color: var(--brand); font-weight: 700; cursor: pointer; text-decoration: underline; }
 :root[data-theme="dark"] .sp-card .sp-ic .phi path[opacity] { fill: currentColor; opacity: .3; }
+.unit-row { display: flex; gap: 6px; } .unit-row input { flex: 1; min-width: 0; } .unit-row select { width: 72px; flex: none; }

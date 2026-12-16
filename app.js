@@ -103,6 +103,15 @@ function knownSpecies() {
 /* Sem nenhuma informação (app novo, sem escolha) mostra tudo */
 const hasSp = (...l) => { const k = knownSpecies(); return !k.length || l.some((x) => k.includes(x)); };
 const onlySp = (x) => knownSpecies().includes(x);
+/* Peso: guardado sempre em kg; cada pet mostra na unidade escolhida (g para bichos pequenos) */
+const wUnitOf = (p) => p?.wUnit || (['Roedor', 'Ave', 'Peixe'].includes(p?.species) ? 'g' : 'kg');
+const wNum = (kg, u) => (u === 'g' ? Math.round(Number(kg) * 1000) : Math.round(Number(kg) * 1000) / 1000);
+function wTxt(kg, p, signed) {
+  const n = Number(kg); if (kg == null || kg === '' || !isFinite(n)) return '';
+  const u = wUnitOf(p), v = wNum(n, u);
+  return `${signed && v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', { maximumFractionDigits: u === 'g' ? 0 : 3 })} ${u}`;
+}
+const idealKg = (p) => Number(String(p?.idealWeight || '').replace(',', '.')) || 0;
 const speciesOpts = (cur) => [...new Set([...knownSpecies(), ...(cur ? [cur] : []), ...Object.keys(SPECIES)])];
 const BLOOD_TYPES = ['A', 'B', 'AB', 'DEA 1.1 positivo', 'DEA 1.1 negativo', 'Não sei'];
 const VACINAS_SUG = ['V8', 'V10', 'V11', 'Antirrábica', 'Gripe canina (tosse dos canis)', 'Giárdia', 'Leishmaniose', 'V3 felina', 'V4 felina', 'V5 felina', 'FeLV'];
@@ -165,8 +174,8 @@ const RATING_FIELD = { k: 'liked', label: 'Eles gostaram?', t: 'select', opts: B
 const TYPES = {
   peso: {
     label: 'Peso', plural: 'Peso', icon: '⚖️',
-    fields: [F.date, { k: 'kg', label: 'Peso (kg)', t: 'number', step: '0.01', req: true }, F.notes],
-    title: (r) => `${String(r.kg).replace('.', ',')} kg`,
+    fields: [F.date, { k: 'kg', label: 'Peso', t: 'number', step: '0.01', req: true, half: true }, { k: 'wunit', label: 'Unidade', t: 'select', opts: ['kg', 'g'], req: true, half: true }, F.notes],
+    title: (r) => wTxt(r.kg, petById(r.petId)),
   },
   vacina: {
     label: 'Vacina', plural: 'Vacinas', icon: '💉', finCat: 'Veterinário',
@@ -574,7 +583,7 @@ function renderPets() {
       return `<button class="card pet-card ${petColor(p)}" data-pet="${p.id}">${avatarHTML(p)}
         <div><div class="name">${esc(p.name)}</div>
         <div class="muted small">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div>
-        ${w ? `<div class="muted small">${String(w.kg).replace('.', ',')} kg</div>` : ''}</div></button>`;
+        ${w ? `<div class="muted small">${wTxt(w.kg, p)}</div>` : ''}</div></button>`;
     }).join('') + `</div>`;
   }
   view.innerHTML = html;
@@ -681,9 +690,9 @@ function petSummary(p) {
   const y = String(new Date().getFullYear());
   const spent = state.records.filter((r) => r.petId === p.id && Number(r.cost) > 0 && r.date).flatMap(costParts).filter((r) => r.date.startsWith(y)).reduce((s, r) => s + (Number(r.cost) || 0), 0);
   let wDelta = '';
-  if (w.length > 1) { const d = w[0].kg - w[1].kg; wDelta = `${d >= 0 ? '+' : ''}${d.toFixed(2).replace('.', ',')} kg`; }
+  if (w.length > 1) { const d = w[0].kg - w[1].kg; wDelta = wTxt(d, p, true); }
   let h = `<div class="stats">
-    <div class="stat"><div class="v">${w[0] ? String(w[0].kg).replace('.', ',') + ' kg' : '—'}</div><div class="l">Peso${wDelta ? ' · ' + wDelta : ''}</div></div>
+    <div class="stat"><div class="v">${w[0] ? wTxt(w[0].kg, p) : '—'}</div><div class="l">Peso${wDelta ? ' · ' + wDelta : ''}</div></div>
     <div class="stat"><div class="v">${lastVac ? fmtD(lastVac.date) : '—'}</div><div class="l">Última vacina${lastVac ? ' · ' + esc(lastVac.name) : ''}</div></div>
     <div class="stat"><div class="v">${money(spent)}</div><div class="l">Gastos em ${y}</div></div></div>`;
 
@@ -697,7 +706,7 @@ function petSummary(p) {
     + `<div class="row" style="margin-top:8px"><button class="btn sm" data-add="nota">📝 Nova observação</button></div>`;
 
   const facts = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Pelagem / cor', p.color], ['Castrado(a)', p.neutered ? 'Sim' + (p.neuterDate ? ` (em ${fmtD(p.neuterDate)})` : '') : (p.neutered === false ? 'Não' : '')],
-    ['Microchip', p.chip], ['Tipo sanguíneo', p.blood], ['Peso ideal', p.idealWeight ? p.idealWeight + ' kg' : ''], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
+    ['Microchip', p.chip], ['Tipo sanguíneo', p.blood], ['Peso ideal', idealKg(p) ? wTxt(idealKg(p), p) : ''], ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone], ['Observações', p.notes]].filter(([, v]) => v);
   h += `<h2>Ficha</h2><div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${!p.chip || !p.blood || !p.color ? `<p class="small muted" style="margin:10px 0 0">Complete castração, microchip, pelagem e tipo sanguíneo em <b>Editar</b>.</p>` : ''}</div>`;
 
@@ -826,7 +835,7 @@ function renderHistorico(id) {
   const lastW = recsOf(p.id, 'peso')[0];
   const info = [['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex], ['Nascimento', p.birth ? `${fmtD(p.birth)} (${age(p.birth)})` : ''],
     ['Pelagem / cor', p.color], ['Microchip', p.chip], ['Castrado(a)', castr], ['Tipo sanguíneo', p.blood],
-    ['Peso atual', lastW ? `${String(lastW.kg).replace('.', ',')} kg (${fmtD(lastW.date)})` : ''], ['Peso ideal', p.idealWeight ? p.idealWeight + ' kg' : ''],
+    ['Peso atual', lastW ? `${wTxt(lastW.kg, p)} (${fmtD(lastW.date)})` : ''], ['Peso ideal', idealKg(p) ? wTxt(idealKg(p), p) : ''],
     ['Veterinário', p.vet], ['Telefone do vet', p.vetPhone]].filter((x) => x[1]);
   const e = (v) => esc(v || '—');
   const nx = (r) => !r.nextDate ? '—' : doneLater(r) ? `${fmtD(r.nextDate)} ✓` : `<span class="${r.nextDate < today() ? 'late' : ''}">${fmtD(r.nextDate)}</span>`;
@@ -838,7 +847,7 @@ function renderHistorico(id) {
     table('💉 Vacinas', rs('vacina'), [['Data', (r) => fmtD(r.date)], ['Vacina', (r) => e(r.name)], ['Lote', (r) => e(r.lote)], ['Veterinário', (r) => e(r.vet)], ['Próx. dose', nx]]),
     table('💊 Medicamentos', rs('remedio'), [['Início', (r) => fmtD(r.date)], ['Medicamento', (r) => e(r.name)], ['Dosagem', (r) => e(r.dose)], ['Frequência', (r) => e(r.freq)], ['Duração', (r) => r.days ? r.days + ' dias' : 'contínuo'], ['Motivo', (r) => e(r.reason)]]),
     table('🛁 Cuidados (vermífugo, antipulgas, banho…)', rs('cuidado'), [['Data', (r) => fmtD(r.date)], ['Tipo', (r) => e(r.kind)], ['Produto / local', (r) => e(r.name)], ['Próxima', nx]]),
-    table('⚖️ Peso', rs('peso'), [['Data', (r) => fmtD(r.date)], ['Peso', (r) => String(r.kg).replace('.', ',') + ' kg'], ['Obs.', obs]]),
+    table('⚖️ Peso', rs('peso'), [['Data', (r) => fmtD(r.date)], ['Peso', (r) => wTxt(r.kg, p)], ['Obs.', obs]]),
     table('🥣 Alimentação', rs('alimentacao'), [['Desde', (r) => fmtD(r.date)], ['Marca', (r) => e(r.brand)], ['Tipo', (r) => e(r.kind)], ['Sabor', (r) => e(r.flavor)], ['Quantidade', (r) => e(r.amount)]]),
     table('📝 Observações', rs('nota'), [['Data', (r) => fmtD(r.date)], ['Título', (r) => e(r.name)], ['Observação', obs]]),
     table('📁 Documentos guardados no app', rs('documento'), [['Data', (r) => fmtD(r.date)], ['Tipo', (r) => e(r.kind)], ['Título', (r) => e(r.name)], ['Arquivos', (r) => recFiles(r).length]]),
@@ -900,11 +909,11 @@ function renderPesos() {
     html += `<div class="list">${series.map((s) => {
       const last = s.all[s.all.length - 1], prev = s.all[s.all.length - 2];
       const dif = prev ? Number(last.kg) - Number(prev.kg) : null;
-      const ideal = Number(s.p.idealWeight) || null;
-      const kg = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+      const ideal = idealKg(s.p) || null;
+      const kg = (v) => wTxt(v, s.p);
       return `<div class="item" data-gp="${s.p.id}">${avatarHTML(s.p)}
-        <div class="body"><div class="t"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${s.color};margin-right:6px"></span>${esc(s.p.name)} · ${kg(Number(last.kg))} kg</div>
-        <div class="s">última pesagem ${fmtD(last.date)}${dif != null ? ` · ${dif > 0 ? '▲ +' : dif < 0 ? '▼ ' : '= '}${dif ? kg(dif) + ' kg' : 'igual'} desde ${fmtD(prev.date)}` : ''}${ideal ? ` · ideal ${kg(ideal)} kg` : ''}</div></div></div>`;
+        <div class="body"><div class="t"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${s.color};margin-right:6px"></span>${esc(s.p.name)} · ${kg(Number(last.kg))}</div>
+        <div class="s">última pesagem ${fmtD(last.date)}${dif != null ? ` · ${dif > 0 ? '▲ +' : dif < 0 ? '▼ ' : '= '}${dif ? kg(dif) : 'igual'} desde ${fmtD(prev.date)}` : ''}${ideal ? ` · ideal ${kg(ideal)}` : ''}</div></div></div>`;
     }).join('')}</div>`;
   }
   html += `<p class="muted small">Toque nos nomes para mostrar ou esconder cada pet. Em "% de variação" dá para comparar gatos e cães juntos, porque cada linha começa em 0%.</p>`;
@@ -936,7 +945,7 @@ function multiWeightChart(series, mode) {
     const xy = s.pts.map((r) => [X(parseD(r.date).getTime()), Y(val(s, r))]);
     const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
     return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
-      xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${s.color}"><title>${esc(s.p.name)} · ${fmtD(s.pts[i].date)}: ${String(s.pts[i].kg).replace('.', ',')} kg</title></circle>`).join('');
+      xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${s.color}"><title>${esc(s.p.name)} · ${fmtD(s.pts[i].date)}: ${wTxt(s.pts[i].kg, s.p)}</title></circle>`).join('');
   }).join('');
   const d0 = new Date(x0), d1 = new Date(x1);
   const f = (d) => d.toLocaleDateString('pt-BR');
@@ -948,19 +957,20 @@ function weightChart(list) {
   const pts = list.filter((r) => r.kg != null && r.date).slice().sort((a, b) => a.date.localeCompare(b.date));
   if (pts.length < 2) return pts.length ? '' : '';
   const W = 600, H = 220, L = 44, R = 14, T = 14, B = 30;
-  const xs = pts.map((p) => parseD(p.date).getTime()), ys = pts.map((p) => Number(p.kg));
+  const wp = petById(pts[0].petId), wg = wUnitOf(wp) === 'g';
+  const xs = pts.map((p) => parseD(p.date).getTime()), ys = pts.map((p) => Number(p.kg) * (wg ? 1000 : 1));
   let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x0 === x1) x1 = x0 + 1;
-  let y0 = Math.min(...ys), y1 = Math.max(...ys); const padY = Math.max((y1 - y0) * 0.15, 0.2); y0 -= padY; y1 += padY;
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); const padY = Math.max((y1 - y0) * 0.15, wg ? 2 : 0.2); y0 -= padY; y1 += padY;
   const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
   let grid = '';
   for (let i = 0; i <= 3; i++) {
     const v = y0 + ((y1 - y0) * i) / 3;
-    grid += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lbl" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(1).replace('.', ',')}</text>`;
+    grid += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lbl" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(wg ? 0 : 1).replace('.', ',')}</text>`;
   }
   const first = pts[0], last = pts[pts.length - 1];
   return `<div class="card"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso">${grid}
-    <path class="line" d="${path}"/>${pts.map((p, i) => `<circle class="dot" cx="${X(xs[i])}" cy="${Y(ys[i])}" r="4"><title>${fmtD(p.date)}: ${p.kg} kg</title></circle>`).join('')}
+    <path class="line" d="${path}"/>${pts.map((p, i) => `<circle class="dot" cx="${X(xs[i])}" cy="${Y(ys[i])}" r="4"><title>${fmtD(p.date)}: ${wTxt(p.kg, wp)}</title></circle>`).join('')}
     <text class="lbl" x="${L}" y="${H - 8}">${fmtD(first.date)}</text><text class="lbl" x="${W - R}" y="${H - 8}" text-anchor="end">${fmtD(last.date)}</text></svg></div>`;
 }
 
@@ -1633,7 +1643,8 @@ function openPetForm(pet) {
     <div class="field-row"><div><label class="check" style="margin-top:28px"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label></div>
     ${fieldHTML({ k: 'neuterDate', label: 'Data da castração', t: 'date' }, p.neuterDate)}</div>
     <div class="field-row">${fieldHTML({ k: 'blood', label: 'Tipo sanguíneo', t: 'text', list: BLOOD_TYPES, ph: 'ex: A, B, DEA 1.1 negativo' }, p.blood)}
-    ${fieldHTML({ k: 'idealWeight', label: 'Peso ideal (kg)', t: 'text', ph: 'opcional' }, p.idealWeight)}</div>
+    <div class="field"><label for="f_idealWeight">Peso ideal</label><div class="unit-row"><input id="f_idealWeight" name="idealWeight" type="text" inputmode="decimal" placeholder="opcional"
+      value="${idealKg(p) ? String(wNum(idealKg(p), wUnitOf(p))).replace('.', ',') : ''}"><select name="wUnit" id="f_wUnit" aria-label="Unidade do peso">${['kg', 'g'].map((u) => `<option ${u === wUnitOf(p) ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div></div>
     <div class="field-row">${fieldHTML({ k: 'color', label: 'Pelagem / cor', t: 'text' }, p.color)}
     ${fieldHTML({ k: 'chip', label: 'Microchip', t: 'text' }, p.chip)}</div>
     <div class="field-row">${fieldHTML({ k: 'vet', label: 'Veterinário', t: 'text' }, p.vet)}
@@ -1654,6 +1665,12 @@ function openPetForm(pet) {
     onSave: async (fd) => {
       const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
+      data.wUnit = fd.get('wUnit') === 'g' ? 'g' : 'kg';
+      if (data.idealWeight) {
+        const iw = Number(data.idealWeight.replace(/\s*k?g$/i, '').replace(',', '.'));
+        if (!(iw > 0)) { toast('Peso ideal precisa ser um número'); return false; }
+        data.idealWeight = String(data.wUnit === 'g' ? Math.round(iw) / 1000 : iw);
+      }
       const spo = capSp(fd.get('speciesOther') || '');
       if (data.species === 'Outro' && spo) {
         data.species = spo;
@@ -1688,7 +1705,8 @@ function openRecordForm(rec) {
       ${state.pets.map((p) => { const on = (rec.petIds || [rec.petId]).includes(p.id); return `<label class="chip ${on ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${on ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`; }).join('')}
       <button type="button" class="chip" id="allPets">Todos</button></div></div>`;
   }
-  body += fieldsHTML(T.fields, rec);
+  const wu = rec.type === 'peso' ? (rec.wunit || wUnitOf(pet)) : null;
+  body += fieldsHTML(T.fields, wu ? { ...rec, wunit: wu, kg: rec.kg != null && rec.kg !== '' ? wNum(rec.kg, wu) : rec.kg } : rec);
   const costSplit = multi && rec.type !== 'despesa' && T.fields.some((f) => f.k === 'cost');
   if (costSplit) {
     const def = ['vacina', 'saude'].includes(rec.type) ? 'cada' : 'total';
@@ -1728,6 +1746,11 @@ function openRecordForm(rec) {
         data[f.k] = v === '' ? null : v;
       }
       if (!isNew && rec.nextDate !== undefined) data.done = fd.get('done') === 'on';
+      if (rec.type === 'peso' && data.kg != null) {
+        if (data.wunit === 'g') data.kg = Math.round(data.kg) / 1000;
+        if (data.kg <= 0) { toast('Peso inválido'); return false; }
+        for (const pid of petIds) { const pp = petById(pid); if (pp) pp.wUnit = data.wunit; }
+      }
       if (data.nextDate && data.date && data.nextDate < data.date) { toast('A próxima data é antes da data do registro'); return false; }
       if (T.fields.some((f) => f.t === 'file')) {
         const keep = fd.getAll('keep');
@@ -1955,7 +1978,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v36';
+const APP_VER = 'v37';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

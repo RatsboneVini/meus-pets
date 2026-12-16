@@ -247,7 +247,7 @@ function smartAlerts(petId) {
       if (Math.abs(d) >= 0.1 && diffDays(a.date, b.date) <= 90) out.push({ pet: p, level: d < 0 ? 'bad' : 'warn', icon: '⚖️', text: `${p.name} ${d < 0 ? 'perdeu' : 'ganhou'} ${Math.abs(Math.round(d * 100))}% do peso desde ${fmtD(b.date)}` });
     }
     const ideal = Number(String(p.idealWeight || '').replace(',', '.'));
-    if (ws[0] && ideal > 0 && Math.abs(ws[0].kg - ideal) / ideal > 0.15) out.push({ pet: p, level: 'warn', icon: '⚖️', text: `${p.name} está ${ws[0].kg > ideal ? 'acima' : 'abaixo'} do peso ideal (${String(ws[0].kg).replace('.', ',')} kg, ideal ${String(ideal).replace('.', ',')} kg)` });
+    if (ws[0] && ideal > 0 && Math.abs(ws[0].kg - ideal) / ideal > 0.15) out.push({ pet: p, level: 'warn', icon: '⚖️', text: `${p.name} está ${ws[0].kg > ideal ? 'acima' : 'abaixo'} do peso ideal (${wTxt(ws[0].kg, p)}, ideal ${wTxt(ideal, p)})` });
     // doses esquecidas
     const fg = forgottenDoses(p.id);
     if (fg.length) out.push({ pet: p, level: 'warn', icon: '💊', text: `${p.name}: ${fg.length} dose(s) de remédio sem marcar (${fg.map((d) => d.r.name + ' ' + d.t).slice(0, 2).join(', ')})` });
@@ -614,7 +614,7 @@ function renderVet(id) {
   const L = [];
   L.push(`🩺 Resumo para a consulta · ${p.name} · ${fmtD(today())}`);
   L.push([p.species, p.breed, p.sex, p.birth && age(p.birth), castr].filter(Boolean).join(' · '));
-  if (ws[0]) L.push(`Peso: ${String(ws[0].kg).replace('.', ',')} kg em ${fmtD(ws[0].date)}${ws[1] ? ` (antes: ${String(ws[1].kg).replace('.', ',')} kg em ${fmtD(ws[1].date)})` : ''}`);
+  if (ws[0]) L.push(`Peso: ${wTxt(ws[0].kg, petById(id))} em ${fmtD(ws[0].date)}${ws[1] ? ` (antes: ${wTxt(ws[1].kg, petById(id))} em ${fmtD(ws[1].date)})` : ''}`);
   if (al.length) L.push('', '⚠️ Atenção:', ...al.map((a) => '• ' + a.text));
   const sec = [];
   sec.push(['📓 Diário dos últimos 14 dias', w14.n ? [
@@ -924,7 +924,7 @@ function summaryText(d) {
   for (const [c, v] of Object.entries(d.byCat).sort((a, b) => b[1] - a[1])) L.push(`   ${c}: ${money(v)}`);
   const sec = (title, list) => { if (!list.length) return; L.push('', title); for (const [t, rs] of groupByTitle(list)) L.push(`   ${t}: ${namesOf(rs).join(', ')} (${[...new Set(rs.map((r) => fmtD(r.date).slice(0, 5)))].join(', ')})`); };
   sec('🩺 Consultas e exames', d.vet); sec('💉 Vacinas', d.vac); sec('🐛 Vermífugo e antipulgas', d.para); sec('💊 Remédios iniciados', d.meds);
-  if (d.weights.length) { L.push('', '⚖️ Peso'); for (const w of d.weights) L.push(`   ${w.p.name}: ${String(w.kg).replace('.', ',')} kg${w.diff != null ? ` (${w.diff >= 0 ? '+' : ''}${w.diff.toFixed(2).replace('.', ',')})` : ''}`); }
+  if (d.weights.length) { L.push('', '⚖️ Peso'); for (const w of d.weights) L.push(`   ${w.p.name}: ${wTxt(w.kg, w.p)}${w.diff != null ? ` (${wTxt(w.diff, w.p, true)})` : ''}`); }
   if (d.next.length || d.nextParcels) {
     L.push('', `📅 ${monthLabel(d.nextM)}`);
     for (const g of groupReminders(d.next)) L.push(`   ${fmtD(g[0].when)} · ${reminderLabel(g[0])} · ${g.map((x) => x.pet.name).join(', ')}`);
@@ -965,7 +965,7 @@ function renderResumo(ym) {
   h += block('🩺 Consultas e exames', d.vet) + block('💉 Vacinas', d.vac) + block('🐛 Vermífugo e antipulgas', d.para) + block('💊 Remédios iniciados', d.meds) + block('🛁 Outros cuidados', d.care);
   if (!health && !d.meds.length && !d.care.length) h += `<p class="muted">Nenhum registro de saúde ou cuidados neste mês.</p>`;
   if (d.weights.length) h += `<h2>⚖️ Peso no fim do mês</h2><div class="list">${d.weights.map((w) => `<div class="item" data-pet="${w.p.id}">${avatarHTML(w.p)}
-    <div class="body"><div class="t">${esc(w.p.name)} · ${String(w.kg).replace('.', ',')} kg</div><div class="s">${w.diff == null ? 'primeira pesagem' : w.diff === 0 ? 'manteve o peso' : `${w.diff > 0 ? 'ganhou' : 'perdeu'} ${Math.abs(w.diff).toFixed(2).replace('.', ',')} kg desde a pesagem anterior`}</div></div></div>`).join('')}</div>`;
+    <div class="body"><div class="t">${esc(w.p.name)} · ${wTxt(w.kg, w.p)}</div><div class="s">${w.diff == null ? 'primeira pesagem' : w.diff === 0 ? 'manteve o peso' : `${w.diff > 0 ? 'ganhou' : 'perdeu'} ${wTxt(Math.abs(w.diff), w.p)} desde a pesagem anterior`}</div></div></div>`).join('')}</div>`;
   if (d.diario.length) h += `<h2>📓 Diário: pontos de atenção</h2><div class="list">${d.diario.map((x) => `<div class="item" data-goalert="${x.p.id}">${avatarHTML(x.p)}
     <div class="body"><div class="t">${esc(x.p.name)}</div><div class="s">${[x.vom ? `vomitou ${x.vom} vez(es)` : '', x.other ? `${x.other} dia(s) com algo diferente` : ''].filter(Boolean).join(' · ')}</div></div></div>`).join('')}</div>`;
   // próximo mês
