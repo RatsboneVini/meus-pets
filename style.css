@@ -301,3 +301,8 @@ img.poster { width: 100%; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0
 @media print { .month-nav .btn, .no-print, .topbar, .tabbar, .fab { display: none !important; } }
 .icon-btn.emerg { background: #ffe1e1; border-color: #f7b9b9; }
 .topbar .icon-btn + .icon-btn { margin-left: 6px; }
+.badge.good { background: #d9f5e3; color: #2f7a4b; }
+.buy-row.best { outline: 2px solid #9edbb4; }
+.stage-card { margin: 4px 0 12px; }
+.stage-card .small { margin-top: 4px; }
+details summary { cursor: pointer; }

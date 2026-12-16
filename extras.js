@@ -939,3 +939,297 @@ EXTRA_ROUTES.busca = (q) => renderBusca(q);
 EXTRA_ROUTES.resumo = (ym) => renderResumo(ym);
 { const sb = document.getElementById('searchBtn'); if (sb) sb.onclick = () => go('busca');
   const eb = document.getElementById('emergBtn'); if (eb) eb.onclick = () => go('emergencia'); }
+
+/* ================= Recompra em 1 toque (links de afiliado) ================= */
+/* Preencha com os dados de afiliado do dono do app. Ficam no código porque valem para todo mundo que usar o app.
+   amazonTag: a tag do Amazon Associados (ex.: 'nome-20'); entra em todo link da Amazon.
+   links: link de afiliado pronto por produto, para cada loja. A chave são palavras do produto (marca + tipo),
+   ex.: { 'suprema racao': 'https://mercadolivre.com/sec/xxxx' }. */
+const AFILIADOS = {
+  amazonTag: '',
+  links: { amazon: {}, ml: {}, shopee: {}, petlove: {} },
+};
+const BUY_STORES = [
+  { k: 'amazon', name: 'Amazon', icon: '📦', match: /amazon/i, search: (q) => 'https://www.amazon.com.br/s?k=' + encodeURIComponent(q) },
+  { k: 'ml', name: 'Mercado Livre', icon: '🤝', match: /mercado ?livre|^ml$/i, search: (q) => 'https://lista.mercadolivre.com.br/' + encodeURIComponent(q.replace(/\s+/g, '-')) },
+  { k: 'shopee', name: 'Shopee', icon: '🧡', match: /shopee/i, search: (q) => 'https://shopee.com.br/search?keyword=' + encodeURIComponent(q) },
+  { k: 'petlove', name: 'Petlove', icon: '💜', match: /pet ?love/i, search: (q) => 'https://www.petlove.com.br/busca?q=' + encodeURIComponent(q) },
+];
+const buyQuery = (it) => [it.kind === 'Ração úmida / sachê' ? 'sachê' : ['Outro', 'Medicamento', 'Antipulgas / vermífugo'].includes(it.kind) ? '' : it.kind, stockTitle(it) !== it.kind ? stockTitle(it) : '', it.brand].filter(Boolean).join(' ');
+function amazonWithTag(url) {
+  if (!AFILIADOS.amazonTag) return url;
+  try { const u = new URL(url); if (!/amazon\./.test(u.hostname)) return url; u.searchParams.set('tag', AFILIADOS.amazonTag); return u.href; } catch { return url; }
+}
+const safeHttp = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
+function catalogLink(store, it) {
+  const txt = normTxt(stockTitle(it) + ' ' + (it.brand || '') + ' ' + it.kind);
+  for (const [key, url] of Object.entries(AFILIADOS.links[store.k] || {})) if (normTxt(key).split(/\s+/).every((w) => txt.includes(w))) return url;
+  return '';
+}
+function buyOptions(it) {
+  const q = buyQuery(it) || stockTitle(it);
+  const buys = state.records.filter((r) => r.type === 'despesa' && r.stockId === it.id && Number(r.cost) > 0 && Number(r.qtyBought) > 0);
+  const opts = BUY_STORES.map((s) => {
+    const own = safeHttp((it.links || {})[s.k] || ''), cat = catalogLink(s, it);
+    let url = own || cat || s.search(q), aff = !!cat;
+    if (s.k === 'amazon' && AFILIADOS.amazonTag) { url = amazonWithTag(url); aff = true; }
+    const seen = (it.seen || {})[s.k];
+    const paid = buys.filter((r) => s.match.test(r.shop || '')).map((r) => Number(r.cost) / Number(r.qtyBought));
+    let unit = null, src = '';
+    if (seen && Number(seen.price) > 0 && Number(seen.qty) > 0) { unit = Number(seen.price) / Number(seen.qty); src = `visto por ${money(seen.price)}${seen.date ? ' em ' + fmtD(seen.date) : ''}`; }
+    else if (paid.length) { unit = Math.min(...paid); src = 'pelo que você já pagou'; }
+    return { ...s, url, aff, direct: !!(own || cat), unit, src };
+  });
+  // outras lojas onde já comprou (Petz, Cobasi…), só para comparar
+  const others = {};
+  for (const r of buys) { const sh = (r.shop || '').trim(); if (!sh || BUY_STORES.some((s) => s.match.test(sh))) continue; const u = Number(r.cost) / Number(r.qtyBought); if (!others[sh] || u < others[sh]) others[sh] = u; }
+  const all = opts.filter((o) => o.unit != null).map((o) => o.unit).concat(Object.values(others));
+  const min = all.length ? Math.min(...all) : null;
+  return { q, opts, others, min };
+}
+function openBuy(it) {
+  if (!it) return;
+  const { q, opts, others, min } = buyOptions(it);
+  const u = esc(it.unit || 'un.');
+  const row = (o) => `<div class="item buy-row ${min != null && o.unit === min ? 'best' : ''}"><div class="ico c2">${o.icon}</div>
+    <div class="body"><div class="t">${o.name}${min != null && o.unit === min ? ' <span class="badge good">⭐ mais barato</span>' : ''}</div>
+      <div class="s">${o.unit != null ? `${money(o.unit)}/${u} · ${esc(o.src)}` : 'sem preço registrado'}${o.direct ? ' · link do produto' : ' · busca na loja'}</div></div>
+    <div class="right"><a class="btn sm primary" href="${esc(o.url)}" target="_blank" rel="noopener sponsored">Abrir</a></div></div>`;
+  const oth = Object.entries(others).sort((a, b) => a[1] - b[1]);
+  const anyAff = opts.some((o) => o.aff);
+  openModal({
+    title: `🛍️ Comprar: ${stockTitle(it)}`,
+    body: `<p class="muted small" style="margin-top:0">Buscando por "${esc(q)}". O "mais barato" usa os preços que você registrou (nas compras ou abaixo); as lojas não deixam o app consultar o preço ao vivo.</p>
+      <div class="list">${opts.slice().sort((a, b) => (a.unit ?? 1e9) - (b.unit ?? 1e9)).map(row).join('')}</div>
+      ${oth.length ? `<p class="small" style="margin:8px 0 0">Outras lojas onde você comprou: ${oth.map(([n, v]) => `${esc(n)} ${money(v)}/${u}${v === min ? ' ⭐' : ''}`).join(' · ')}</p>` : ''}
+      <details style="margin-top:12px"><summary><b>✏️ Anotar preço visto ou colar link do produto</b></summary>
+        ${BUY_STORES.map((s) => `<div class="field-row">
+          ${fieldHTML({ k: 'price_' + s.k, label: `${s.name}: preço (R$)`, t: 'money' }, it.seen?.[s.k]?.price ?? '')}
+          ${fieldHTML({ k: 'qty_' + s.k, label: `quantidade (${it.unit || 'un.'})`, t: 'number' }, it.seen?.[s.k]?.qty ?? (it.buyQty || ''))}</div>
+          ${fieldHTML({ k: 'link_' + s.k, label: `Link do produto na ${s.name} (opcional)`, t: 'text', ph: 'cole aqui' }, it.links?.[s.k] || '')}`).join('')}
+      </details>
+      ${anyAff ? '<p class="muted small">Alguns links são de afiliado: a compra pode gerar comissão para o criador do app, sem custo a mais para você.</p>' : ''}`,
+    saveLabel: 'Salvar preços e links',
+    onSave: async (fd) => {
+      it.seen = it.seen || {}; it.links = it.links || {};
+      for (const s of BUY_STORES) {
+        const pr = num(fd.get('price_' + s.k)), qt = num(fd.get('qty_' + s.k)), ln = safeHttp((fd.get('link_' + s.k) || '').trim());
+        const old = it.seen[s.k];
+        if (pr > 0 && qt > 0) it.seen[s.k] = { price: pr, qty: qt, date: old && old.price === pr && old.qty === qt ? old.date : today() }; else delete it.seen[s.k];
+        if (ln) it.links[s.k] = ln; else delete it.links[s.k];
+      }
+      await save(); toast('Preços e links salvos'); render();
+    },
+  });
+}
+
+/* ================= Fase da vida, check-up e calculadora de ração ================= */
+function ageMonths(p) {
+  if (!p.birth) return null;
+  const b = parseD(p.birth), n = parseD(today());
+  let m = (n.getFullYear() - b.getFullYear()) * 12 + (n.getMonth() - b.getMonth()); if (n.getDate() < b.getDate()) m--;
+  return Math.max(0, m);
+}
+const isDog = (p) => p?.species === 'Cachorro';
+function lifeStage(p) {
+  const m = ageMonths(p);
+  if (m == null) return { k: 'adulto', label: 'Adulto', guess: true };
+  const y = m / 12;
+  if (y < 1) return { k: 'filhote', label: 'Filhote' };
+  if (isDog(p)) return y < 7 ? { k: 'adulto', label: 'Adulto' } : { k: 'idoso', label: 'Idoso' };
+  if (!isCat(p)) return y < 7 ? { k: 'adulto', label: 'Adulto' } : { k: 'idoso', label: 'Idoso' };
+  return y < 7 ? { k: 'adulto', label: 'Adulto' } : y < 11 ? { k: 'maduro', label: 'Maduro (7 a 10 anos)' } : { k: 'idoso', label: 'Idoso' };
+}
+const STAGE_TIPS = {
+  gato: {
+    filhote: [['💉', 'Vacinas', 'Série da V4 ou V5 a partir de 8 semanas, a cada 3 a 4 semanas até umas 16 semanas, e a antirrábica. O vet define o calendário.'],
+      ['🐛', 'Vermífugo', 'Bem mais frequente que no adulto até uns 6 meses (o vet diz o intervalo).'],
+      ['🥣', 'Alimentação', 'Ração de filhote, em 3 a 4 refeições por dia.'],
+      ['✂️', 'Castração', 'Converse com o vet sobre a idade certa (costuma ser por volta de 4 a 6 meses).']],
+    adulto: [['🩺', 'Check-up', 'Uma consulta por ano, junto com o reforço das vacinas.'],
+      ['🐛', 'Vermífugo e antipulgas', 'Em dia, no intervalo que o vet indicar (muitas vezes a cada 3 meses).'],
+      ['🥣', 'Alimentação', 'Ração de adulto (de castrado, se for o caso) e de olho no peso.'],
+      ['💧', 'Água', 'Gatos bebem pouco: fonte, vários potes e sachê ajudam os rins.'],
+      ['🦷', 'Dentes', 'Olhe a boca de vez em quando: mau hálito e tártaro pedem avaliação.']],
+    maduro: [['🩺', 'Check-up', 'Uma consulta por ano, agora com exame de sangue e de urina.'],
+      ['⚖️', 'Peso', 'Pese todo mês: ganhar ou perder peso sem motivo é um aviso.'],
+      ['🥣', 'Alimentação', 'Pergunte ao vet se já vale trocar para ração 7+.'],
+      ['🎾', 'Atividade', 'Brincadeiras curtas todo dia mantêm o peso e a cabeça ativos.']],
+    idoso: [['🩺', 'Check-up', 'Consulta a cada 6 meses, com exame de sangue, urina e pressão.'],
+      ['👀', 'Fique de olho', 'Beber mais água, emagrecer, mudar o uso da caixa de areia ou ter dificuldade para pular.'],
+      ['🏠', 'Casa', 'Caixa de areia de borda baixa, rampas ou degraus para os lugares altos.'],
+      ['🥣', 'Alimentação', 'Ração sênior se o vet indicar, e mais sachê para hidratar.']],
+  },
+  cao: {
+    filhote: [['💉', 'Vacinas', 'Série da V8 ou V10 a partir de 6 a 8 semanas, a cada 3 a 4 semanas até umas 16 semanas, e a antirrábica.'],
+      ['🐛', 'Vermífugo', 'Bem mais frequente que no adulto nos primeiros meses (o vet diz o intervalo).'],
+      ['🥣', 'Alimentação', 'Ração de filhote do porte dele, em 3 a 4 refeições por dia.'],
+      ['🚶', 'Passeios', 'Rua só depois das vacinas completas; antes disso, socialização em casa.']],
+    adulto: [['🩺', 'Check-up', 'Uma consulta por ano, com reforço da V8/V10 e da antirrábica.'],
+      ['🐛', 'Vermífugo e antipulgas', 'Em dia, no intervalo que o vet indicar.'],
+      ['🥣', 'Alimentação', 'Ração de adulto do porte dele, controlando o peso.'],
+      ['🏃', 'Exercício', 'Passeio todo dia; o quanto depende da raça e do porte.'],
+      ['🦷', 'Dentes', 'Escovar os dentes algumas vezes por semana evita tártaro.']],
+    idoso: [['🩺', 'Check-up', 'Consulta a cada 6 meses, com exame de sangue e de urina (cães grandes envelhecem mais cedo).'],
+      ['🦴', 'Articulações', 'Dificuldade para levantar ou subir escada merece uma avaliação.'],
+      ['🥣', 'Alimentação', 'Ração sênior se o vet indicar e de olho no peso.'],
+      ['🚶', 'Exercício', 'Passeios mais curtos e mais vezes por dia.']],
+  },
+};
+const tipsFor = (p) => { const t = STAGE_TIPS[isDog(p) ? 'cao' : 'gato']; const st = lifeStage(p); return t[st.k] || t.adulto; };
+function checkupInfo(p) {
+  const st = lifeStage(p);
+  const every = st.k === 'idoso' ? 6 : 12;
+  const needExam = st.k === 'maduro' || st.k === 'idoso';
+  const sa = recsOf(p.id, 'saude');
+  const lastC = sa.find((r) => r.kind === 'Consulta');
+  const lastE = sa.find((r) => r.kind === 'Exame');
+  const mk = (last, months) => { if (st.k === 'filhote') return null; if (!last) return { never: true }; const due = addMonthsTo(last.date, months); return { last: last.date, due, days: diffDays(due, today()) }; };
+  return { st, every, check: mk(lastC, every), exam: needExam ? mk(lastE, every) : null };
+}
+function checkupDueList() {
+  const out = [];
+  for (const p of state.pets) {
+    const c = checkupInfo(p);
+    for (const [what, x] of [['Check-up', c.check], ['Exames de sangue e urina', c.exam]]) {
+      if (!x) continue;
+      if (x.never) out.push({ p, what, never: true, every: c.every });
+      else if (x.days <= 30) out.push({ p, what, due: x.due, days: x.days, every: c.every });
+    }
+  }
+  return out;
+}
+function checkupHomeHTML() {
+  const l = checkupDueList(); if (!l.length) return '';
+  const dated = l.filter((x) => !x.never).sort((a, b) => a.days - b.days);
+  const never = {}; l.filter((x) => x.never).forEach((x) => (never[x.what] = never[x.what] || []).push(x.p));
+  let h = `<h2>🩺 Check-up e exames</h2><div class="list">`;
+  h += dated.map((x) => `<div class="item" data-pet="${x.p.id}">${avatarHTML(x.p)}<div class="body"><div class="t">${esc(x.what)} · ${esc(x.p.name)}</div>
+    <div class="s">a cada ${x.every} meses · ${x.days < 0 ? 'venceu' : 'vence'} ${fmtD(x.due)}</div></div>
+    <div class="right"><span class="badge ${x.days < 0 ? 'bad' : 'warn'}">${relDays(x.due)}</span><div style="margin-top:6px"><button class="btn sm" data-cdone="${x.p.id}" data-cwhat="${esc(x.what)}">✓ Já fiz</button></div></div></div>`).join('');
+  h += Object.entries(never).map(([what, ps]) => `<div class="item" data-gocheck="1"><div class="ico c3">🩺</div><div class="body"><div class="t">${esc(what)}: nenhum registrado</div>
+    <div class="s">${esc(ps.map((p) => p.name).join(', '))}. Registre a última vez em Saúde (tipo ${what === 'Check-up' ? 'Consulta' : 'Exame'}) para o app lembrar.</div></div></div>`).join('');
+  return h + `</div>`;
+}
+function bindCheckups(root) {
+  root.querySelectorAll('[data-cdone]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const ex = b.dataset.cwhat !== 'Check-up';
+    openRecordForm({ type: 'saude', petId: b.dataset.cdone, kind: ex ? 'Exame' : 'Consulta', name: ex ? 'Exame de sangue e urina' : 'Check-up', date: today() });
+  }));
+  root.querySelectorAll('[data-gocheck]').forEach((el) => (el.onclick = () => {
+    const ps = checkupDueList().filter((x) => x.never); if (ps[0]) go('pet/' + ps[0].p.id + '/saude');
+  }));
+}
+function stageCardHTML(p) {
+  const c = checkupInfo(p);
+  const line = (x, what) => !x ? '' : x.never ? `<div class="small">🩺 ${what}: nenhum registrado (recomendado a cada ${c.every} meses)</div>`
+    : `<div class="small">🩺 ${what}: último em ${fmtD(x.last)} · próximo ${fmtD(x.due)} <span class="badge ${x.days < 0 ? 'bad' : x.days <= 30 ? 'warn' : ''}">${relDays(x.due)}</span></div>`;
+  return `<div class="card stage-card"><div class="row" style="justify-content:space-between;align-items:center"><b>🌱 Fase da vida: ${esc(c.st.label)}</b>
+      <button class="btn sm" data-foodcalc="${p.id}">🧮 Quanto dar de ração</button></div>
+    ${c.st.guess ? '<div class="small muted">Sem data de nascimento: considerei adulto. Cadastre em Editar para dicas certas.</div>' : ''}
+    ${line(c.check, 'Check-up')}${line(c.exam, 'Exames de sangue e urina')}
+    <details style="margin-top:6px"><summary class="small"><b>Dicas para esta fase</b></summary>
+      <div class="list" style="margin-top:6px">${tipsFor(p).map(([i, t, d]) => `<div class="item"><div class="ico c5">${i}</div><div class="body"><div class="t">${t}</div><div class="s">${d}</div></div></div>`).join('')}</div>
+      <p class="muted small">Orientações gerais. Siga sempre o que o veterinário dele indicar.</p></details></div>`;
+}
+
+/* Calculadora de ração: energia diária = 70 × peso^0,75 × fator da fase (referência veterinária comum) */
+function foodFactor(p, lose) {
+  const m = ageMonths(p), st = lifeStage(p);
+  if (isDog(p)) {
+    if (st.k === 'filhote') return m != null && m < 4 ? 3 : 2;
+    if (lose) return 1;
+    return st.k === 'idoso' ? 1.4 : p.neutered ? 1.6 : 1.8;
+  }
+  if (st.k === 'filhote') return 2.5;
+  if (lose) return 0.8;
+  return st.k === 'idoso' ? 1.1 : p.neutered ? 1.2 : 1.4;
+}
+const lastKg = (p) => { const w = recsOf(p.id, 'peso').find((r) => r.kg); return w ? Number(w.kg) : null; };
+function foodCalc(p, f) {
+  const kg = Number(f.kg) || 0; if (!kg) return null;
+  const ideal = Number(String(p.idealWeight || '').replace(',', '.')) || 0;
+  const lose = f.goal === 'perder' && ideal > 0 && ideal < kg;
+  const baseKg = lose ? ideal : kg;
+  const kcal = 70 * Math.pow(baseKg, 0.75) * foodFactor(p, f.goal === 'perder');
+  const wetK = (Number(f.wet) || 0) * (Number(f.wetKcal) || 0);
+  const dryK = Math.max(0, kcal - wetK);
+  const grams = Number(f.kcalKg) > 0 ? dryK / (Number(f.kcalKg) / 1000) : 0;
+  return { kcal: Math.round(kcal), grams: Math.round(grams), perMeal: Math.round(grams / (Number(f.meals) || 1)), lose, baseKg };
+}
+function stockFoodMonthly(it) {
+  let tot = 0, ok = true;
+  for (const p of state.pets) {
+    const f = p.food; if (!f) continue;
+    if (f.stockId === it.id) { const r = foodCalc(p, { ...f, kg: lastKg(p) || f.kg }); if (r) tot += r.grams * 30; }
+    if (f.wetStockId === it.id) tot += (Number(f.wet) || 0) * 30 * 1000; // sachês, guardado em "miligramas" para separar
+  }
+  if (it.kind === 'Ração úmida / sachê') return ['sachês', 'latas', 'unidades', 'pacotes'].includes(it.unit) ? Math.round(tot / 1000) : null;
+  if (it.unit === 'kg') return Math.round(tot / 100) / 10;
+  if (it.unit === 'g') return Math.round(tot);
+  return ok ? null : null;
+}
+function openFoodCalc(p) {
+  const f = p.food || {};
+  const kg = lastKg(p) || f.kg || '';
+  const ideal = Number(String(p.idealWeight || '').replace(',', '.')) || 0;
+  const dry = state.stock.filter((it) => it.kind === 'Ração'), wet = state.stock.filter((it) => it.kind === 'Ração úmida / sachê');
+  const sel = (name, list, v) => `<select id="f_${name}" name="${name}"><option value="">não ligar</option>${list.map((it) => `<option value="${it.id}" ${it.id === v ? 'selected' : ''}>${esc(stockTitle(it) + (it.brand ? ' · ' + it.brand : ''))}</option>`).join('')}</select>`;
+  openModal({
+    title: `🧮 Ração de ${p.name}`,
+    body: `<div class="field-row">${fieldHTML({ k: 'kg', label: 'Peso atual (kg)', t: 'number' }, kg)}
+        <div class="field"><label for="f_goal">Objetivo</label><select id="f_goal" name="goal"><option value="manter">Manter o peso</option><option value="perder" ${f.goal === 'perder' || (!f.goal && ideal && kg > ideal * 1.1) ? 'selected' : ''}>Perder peso</option></select></div></div>
+      <div class="field-row">${fieldHTML({ k: 'kcalKg', label: 'Energia da ração seca (kcal/kg, vem no saco)', t: 'number' }, f.kcalKg || (isDog(p) ? 3600 : 3800))}
+        ${fieldHTML({ k: 'meals', label: 'Refeições por dia', t: 'number' }, f.meals || (lifeStage(p).k === 'filhote' ? 4 : 2))}</div>
+      <div class="field-row">${fieldHTML({ k: 'wet', label: 'Sachês ou latas por dia', t: 'number' }, f.wet ?? 0)}
+        ${fieldHTML({ k: 'wetKcal', label: 'kcal de cada sachê (vem na embalagem)', t: 'number' }, f.wetKcal || 70)}</div>
+      <div class="field-row"><div class="field"><label for="f_stockId">Ração seca do estoque</label>${sel('stockId', dry, f.stockId)}</div>
+        <div class="field"><label for="f_wetStockId">Sachê do estoque</label>${sel('wetStockId', wet, f.wetStockId)}</div></div>
+      <p class="muted small" style="margin-top:0">Ligando ao estoque, o consumo do mês passa a ser a soma de todos os pets ligados àquela ração.</p>
+      <div class="card" id="fcOut" style="background:var(--p2)"></div>
+      <p class="muted small">Estimativa pela fórmula usada por veterinários (energia de repouso × fator da fase${p.neutered ? ', castrado' : ''}). Cada pet é diferente: confirme com o vet e ajuste pelo peso nas próximas pesagens.</p>`,
+    saveLabel: 'Salvar e ligar ao estoque',
+    onOpen: () => {
+      const read = () => { const fd = new FormData($('#modalForm')); return { kg: num(fd.get('kg')), goal: fd.get('goal'), kcalKg: num(fd.get('kcalKg')), meals: num(fd.get('meals')), wet: num(fd.get('wet')) || 0, wetKcal: num(fd.get('wetKcal')) || 0 }; };
+      const paint = () => {
+        const r = foodCalc(p, read());
+        $('#fcOut').innerHTML = !r ? 'Informe o peso para calcular.' : `<div style="font-size:1.4rem;font-weight:800">${r.grams} g de ração seca por dia</div>
+          <div class="small">${Number(read().meals) > 1 ? `${r.perMeal} g por refeição · ` : ''}${r.kcal} kcal por dia${read().wet ? ` · já descontando ${String(read().wet).replace('.', ',')} sachê(s)` : ''}</div>
+          ${r.lose ? `<div class="small">Para perder peso: calculado sobre o peso ideal (${String(r.baseKg).replace('.', ',')} kg). Faça devagar e com o vet.</div>` : read().goal === 'perder' && !ideal ? '<div class="small">Cadastre o peso ideal em Editar para o cálculo de perda de peso ficar certo.</div>' : ''}
+          <div class="small">Por mês: ~${(r.grams * 30 / 1000).toFixed(1).replace('.', ',')} kg</div>`;
+      };
+      $('#modalForm').oninput = paint; $('#modalForm').onchange = paint; paint();
+    },
+    onSave: async (fd) => {
+      const prevLinks = [p.food?.stockId, p.food?.wetStockId];
+      p.food = { kg: num(fd.get('kg')), goal: fd.get('goal'), kcalKg: num(fd.get('kcalKg')), meals: num(fd.get('meals')), wet: num(fd.get('wet')) || 0, wetKcal: num(fd.get('wetKcal')) || 0, stockId: fd.get('stockId') || '', wetStockId: fd.get('wetStockId') || '' };
+      $('#modalForm').oninput = null; $('#modalForm').onchange = null;
+      const ids = new Set([p.food.stockId, p.food.wetStockId, ...prevLinks].filter(Boolean)), msgs = [];
+      for (const id of ids) {
+        const it = state.stock.find((x) => x.id === id); if (!it) continue;
+        const m = stockFoodMonthly(it);
+        if (m != null && m > 0 && m !== Number(it.monthly)) {
+          const who = state.pets.filter((x) => x.food && (x.food.stockId === id || x.food.wetStockId === id)).map((x) => x.name).join(', ');
+          const ok = !Number(it.monthly) || confirm(`Atualizar o consumo de "${stockTitle(it)}" no Estoque de ${String(it.monthly).replace('.', ',')} para ${String(m).replace('.', ',')} ${it.unit} por mês?\n\nÉ a soma dos pets ligados a ela: ${who}. Se outros pets também comem, ligue cada um antes.`);
+          if (ok) { it.monthly = m; msgs.push(`${stockTitle(it)}: ${String(m).replace('.', ',')} ${it.unit}/mês`); }
+        }
+        else if (m == null) msgs.push(`${stockTitle(it)}: unidade "${it.unit}" não dá para calcular, use kg ou g`);
+      }
+      await save(); toast(msgs.length ? 'Estoque atualizado · ' + msgs.join(' · ') : 'Cálculo salvo'); render();
+    },
+  });
+}
+{
+  const origSummary = petSummaryExtras, origBind = bindHomeExtras, origMid = homeMidExtras;
+  // eslint-disable-next-line no-global-assign
+  petSummaryExtras = (p) => stageCardHTML(p) + origSummary(p);
+  // eslint-disable-next-line no-global-assign
+  homeMidExtras = () => origMid() + checkupHomeHTML();
+  // eslint-disable-next-line no-global-assign
+  bindHomeExtras = (root = view) => {
+    origBind(root); bindCheckups(root);
+    root.querySelectorAll('[data-foodcalc]').forEach((b) => (b.onclick = () => openFoodCalc(petById(b.dataset.foodcalc))));
+    root.querySelectorAll('[data-pet]').forEach((b) => { if (!b.onclick) b.onclick = () => go('pet/' + b.dataset.pet); });
+  };
+}

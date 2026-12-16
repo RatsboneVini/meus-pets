@@ -1214,11 +1214,13 @@ function stockItemHTML(it, i = 0) {
       <div class="s">${it.kind === 'Outro' ? 'Outro · ' : ''}${stockManual(it) ? 'tem' : 'resta ~'} ${esc(st.leftLabel)}${it.linkMed ? ` · remédio ${esc(it.linkMed)}` + (linkedRate(it) ? ` (${String(Math.round(linkedRate(it) * 100) / 100).replace('.', ',')}/dia)` : '') : ''}${it.linkCare ? ` · ${esc(it.linkCare.split(' ')[0].toLowerCase())}` : ''}${Number(it.monthly) > 0 ? ` · usa ${String(it.monthly).replace('.', ',')} ${esc(it.unit)}/mês` : Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}${it.expiry ? ' · validade ' + fmtD(it.expiry) : ''}${it.shop ? ' · 🛒 ' + esc(it.shop) : ''}</div>
       ${priceLine(it) ? `<div class="s">${priceLine(it)}</div>` : ''}
       <div style="height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${st.low ? 'var(--warn)' : 'var(--btn)'}"></div></div>
+      ${st.low || st.expSoon || st.expired ? `<button class="btn sm primary" data-buy="${it.id}" style="margin-top:8px">🛍️ Comprar de novo</button>` : ''}
     </div>
     <div class="right">${badge}${expB}<div class="row" style="margin-top:6px;justify-content:flex-end;gap:4px"><button class="btn sm ghost" data-use="${it.id}">➖ Usei</button><button class="btn sm" data-restock="${it.id}">🛒 Comprei</button></div></div></div>`;
 }
 function bindStock(root = view) {
   root.querySelectorAll('[data-restock]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openRestock(state.stock.find((x) => x.id === b.dataset.restock)); }));
+  root.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openBuy(state.stock.find((x) => x.id === b.dataset.buy)); }));
   root.querySelectorAll('[data-use]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openUse(state.stock.find((x) => x.id === b.dataset.use)); }));
   root.querySelectorAll('[data-stock]').forEach((el) => (el.onclick = () => openStockForm(state.stock.find((x) => x.id === el.dataset.stock))));
 }
