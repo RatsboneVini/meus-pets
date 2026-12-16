@@ -306,7 +306,6 @@ img.poster { width: 100%; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0
 .stage-card { margin: 4px 0 12px; }
 .stage-card .small { margin-top: 4px; }
 details summary { cursor: pointer; }
-#menuBtn { font-size: 1.3rem; line-height: 1; padding: 4px 12px 8px; font-weight: 800; }
 
 /* Início organizado */
 .hello { background: linear-gradient(120deg, var(--p1), var(--p4)); border-radius: 22px; padding: 16px 18px; margin: 2px 0 12px; }
@@ -344,3 +343,33 @@ details summary { cursor: pointer; }
 .dchip.esquecida { background: var(--bad-soft); border-color: #f3b4b4; color: var(--bad); }
 .dchip.pulada { opacity: .6; text-decoration: line-through; }
 #toast { bottom: auto !important; top: calc(70px + env(safe-area-inset-top)); }
+/* Ícones Phosphor duotone */
+.phi { width: 22px; height: 22px; display: block; flex: none; }
+.phi path[opacity] { opacity: .3; }
+.phi.inl { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+.ico .phi, .med-main .ico .phi { width: 22px; height: 22px; }
+.ico .phi path[opacity], .sc .phi path[opacity], .avatar .phi path[opacity] { fill: #fff; opacity: .9; }
+.ico { color: #c2457f; }
+.ico.c1, .c1 .ico, .sc.c1, .avatar.c1 { color: #c2457f; }
+.ico.c2, .sc.c2, .avatar.c2 { color: #2f78b5; }
+.ico.c3, .sc.c3, .avatar.c3 { color: #2f8a5a; }
+.ico.c4, .avatar.c4 { color: #7556c9; }
+.ico.c5, .sc.c5, .avatar.c5 { color: #a87b00; }
+.ico.c6, .avatar.c6 { color: #c0602a; }
+.sc .phi { width: 30px; height: 30px; }
+.sc-l { color: inherit; }
+.tabbar button span { display: grid; place-items: center; height: 30px; }
+.tabbar button span .phi { width: 25px; height: 25px; }
+.tabbar button.active span .phi path[opacity] { opacity: .45; }
+.icon-btn .phi { width: 20px; height: 20px; }
+.icon-btn { display: grid; place-items: center; min-width: 40px; min-height: 36px; }
+#menuBtn { padding: 6px 12px; }
+.icon-btn.emerg { color: #c0392b; }
+.avatar .phi { width: 58%; height: 58%; }
+.sec-h h2 .phi, h2 .phi.inl { color: var(--brand); }
+.cat-row .cn .phi.inl { color: var(--brand); margin-right: 2px; }
+:root[data-theme="dark"] .ico .phi path[opacity], :root[data-theme="dark"] .sc .phi path[opacity], :root[data-theme="dark"] .avatar .phi path[opacity] { fill: currentColor; opacity: .3; }
+:root[data-theme="dark"] .ico, :root[data-theme="dark"] .sc, :root[data-theme="dark"] .avatar { color: var(--ink) !important; }
+.icon-btn[hidden] { display: none !important; }
+#menuBtn .phi path[opacity] { display: none; }
+#menuBtn .phi { width: 24px; height: 24px; }

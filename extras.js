@@ -350,10 +350,10 @@ function homeTopExtras() {
   const due = houseList().filter((t) => houseDue(t) <= today()).length;
   const tile = (id, ic, lbl, cls, badge = '') => `<button class="sc ${cls}" id="${id}"><span class="sc-i">${ic}</span><span class="sc-l">${lbl}</span>${badge}</button>`;
   return `<div class="shortcuts">
-    ${tile('qDiario', '📓', 'Diário rápido', 'c1')}
-    ${tile('qRotina', '🏠', 'Rotina da casa', 'c3', due ? `<span class="sc-b">${due}</span>` : '')}
-    ${tile('goPesos', '📈', 'Peso de todos', 'c2')}
-    ${tile('qResumo', '📊', 'Resumo do mês', 'c5')}
+    ${tile('qDiario', ph('notebook'), 'Diário rápido', 'c1')}
+    ${tile('qRotina', ph('house-line'), 'Rotina da casa', 'c3', due ? `<span class="sc-b">${due}</span>` : '')}
+    ${tile('goPesos', ph('chart-line-up'), 'Peso de todos', 'c2')}
+    ${tile('qResumo', ph('chart-bar'), 'Resumo do mês', 'c5')}
   </div>`;
 }
 /* Tela Pets: avisos, datas especiais e (depois) os cards */
@@ -502,7 +502,7 @@ function renderEmergencia() {
   const tox = (title, l) => `<details class="card tox"><summary>${title} <span class="badge">${l.length}</span></summary><ul>${l.map(([n, d]) => `<li data-tx="${esc((n + ' ' + d).toLowerCase())}"><b>${esc(n)}</b>${d ? ` · <span class="muted">${esc(d)}</span>` : ''}</li>`).join('')}</ul></details>`;
   view.innerHTML = `<div class="card emerg"><b>Em emergência, ligue antes de sair</b> para a clínica saber que você está chegando.</div>
     <h2>📞 Ligar agora</h2>
-    <div class="list">${cs.map((c) => `<div class="item"><div class="ico">${CONTACT_KINDS[c.kind]}</div><div class="body"><div class="t">${esc(c.name)}</div>
+    <div class="list">${cs.map((c) => `<div class="item"><div class="ico c3">${ph(CONTACT_PH[c.kind] || 'address-book')}</div><div class="body"><div class="t">${esc(c.name)}</div>
       <div class="s">${esc([c.kind, c.hours, c.address].filter(Boolean).join(' · '))}</div>
       <div class="row" style="margin-top:8px"><a class="btn sm danger" href="tel:${digits(c.phone)}">📞 Ligar</a><a class="btn sm" href="https://wa.me/${waNumber(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>
       ${c.address ? `<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.address)}" target="_blank" rel="noopener">🧭 Ir até lá</a>` : ''}</div></div></div>`).join('')}

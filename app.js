@@ -102,7 +102,10 @@ const EXP_CATS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Petisc
   'Exames': '🧪', 'Medicamentos': '💊', 'Antipulgas e vermífugos': '🪱', 'Banho, tosa e higiene': '🛁', 'Acessórios e brinquedos': '🧸',
   'Plano de saúde': '📋', 'Hospedagem / passeador': '🏠', 'Outros': '📦' };
 const EXP_CAT_NAMES = Object.keys(EXP_CATS);
-const catIcon = (c) => EXP_CATS[c] || '📦';
+const CAT_PH = { 'Ração': 'bowl-food', 'Ração úmida / sachê': 'jar', 'Petiscos': 'cookie', 'Areia': 'shovel', 'Tapete higiênico': 'toilet-paper', 'Veterinário': 'stethoscope', 'Vacinas': 'syringe',
+  'Exames': 'test-tube', 'Medicamentos': 'pill', 'Antipulgas e vermífugos': 'bug', 'Banho, tosa e higiene': 'bathtub', 'Acessórios e brinquedos': 'tennis-ball',
+  'Plano de saúde': 'clipboard-text', 'Hospedagem / passeador': 'house-line', 'Outros': 'package' };
+const catIcon = (c) => (typeof ph === 'function' && ph(CAT_PH[c] || 'package', 'inl')) || EXP_CATS[c] || '📦';
 /* Converte as categorias antigas (antes de 16/12) para as novas, olhando a descrição */
 function legacyCat(c, name) {
   const n = (name || '').toLowerCase();
@@ -205,6 +208,14 @@ const TYPES = {
 const KIND_ICON = { Vermífugo: '🪱', 'Antipulgas / carrapatos': '🐜', Banho: '🛁', Tosa: '✂️', Unhas: '💅', Dentes: '🦷', Ouvidos: '👂',
   Consulta: '🩺', Exame: '🧪', Doença: '🤒', Alergia: '🤧', Sintoma: '⚠️', Cirurgia: '🏥', Internação: '🏥' };
 const recIcon = (r) => KIND_ICON[r.kind] || TYPES[r.type].icon;
+const TYPE_PH = { peso: 'scales', vacina: 'syringe', remedio: 'pill', alimentacao: 'bowl-food', saude: 'stethoscope', cuidado: 'bathtub', evento: 'calendar-dots', despesa: 'wallet', documento: 'folder-simple', nota: 'note-pencil', diario: 'notebook', foto: 'camera' };
+const KIND_PH = { Vermífugo: 'bug', 'Antipulgas / carrapatos': 'bug-beetle', Banho: 'bathtub', Tosa: 'scissors', Unhas: 'paw-print', Dentes: 'tooth', Ouvidos: 'ear',
+  Consulta: 'stethoscope', Exame: 'test-tube', Doença: 'thermometer', Alergia: 'flower', Sintoma: 'warning-circle', Cirurgia: 'first-aid', Internação: 'first-aid-kit' };
+const SPECIES_PH = { Cachorro: 'dog', Gato: 'cat', Ave: 'bird', Coelho: 'rabbit', Peixe: 'fish' };
+const STOCK_PH = { 'Ração': 'bowl-food', 'Ração úmida / sachê': 'jar', 'Areia': 'shovel', 'Petisco': 'cookie', 'Medicamento': 'pill', 'Antipulgas / vermífugo': 'bug-beetle', 'Tapete higiênico': 'toilet-paper', 'Outro': 'package' };
+const CONTACT_PH = { 'Veterinário': 'stethoscope', 'Clínica 24h': 'ambulance', 'Pet shop': 'storefront', 'Banho e tosa': 'bathtub', 'Hotel / cuidador': 'house-line', 'Outro': 'address-book' };
+const recPh = (r) => (typeof ph === 'function' && ph(KIND_PH[r.kind] || TYPE_PH[r.type])) || recIcon(r);
+const petPh = (p) => (typeof ph === 'function' && ph(SPECIES_PH[p?.species] || 'paw-print')) || petIcon(p);
 /* Gastos que não são de um pet só (ração de gato, areia…): ficam sem pet, com um "para quem" */
 const SCOPES = { geral: '🏠 Geral (casa toda)', gatos: '🐱 Todos os gatos', caes: '🐶 Todos os cães' };
 const scopeLabel = (r) => SCOPES[r.scope] || '🏠 Geral';
@@ -259,8 +270,8 @@ const recsOf = (petId, type) => state.records
 const petIcon = (p) => SPECIES[p?.species] || '🐾';
 const petColor = (p) => 'c' + ((Math.max(0, state.pets.indexOf(p)) % 6) + 1);
 const TYPE_COLOR = { peso: 'c2', vacina: 'c1', remedio: 'c4', alimentacao: 'c5', saude: 'c3', cuidado: 'c2', evento: 'c4', despesa: 'c5', documento: 'c6', nota: 'c3' };
-const icoHTML = (r) => `<div class="ico ${TYPE_COLOR[r.type] || ''}">${recIcon(r)}</div>`;
-const avatarHTML = (p, cls = '') => `<div class="avatar ${cls} ${p?.id ? petColor(p) : ''}">${p?.photo ? `<img src="${p.photo}" alt="">` : petIcon(p)}</div>`;
+const icoHTML = (r) => `<div class="ico ${TYPE_COLOR[r.type] || ''}">${recPh(r)}</div>`;
+const avatarHTML = (p, cls = '') => `<div class="avatar ${cls} ${p?.id ? petColor(p) : ''}">${p?.photo ? `<img src="${p.photo}" alt="">` : petPh(p)}</div>`;
 
 function medStatus(r) {
   if (!r.days) return { active: true, label: 'Uso contínuo' };
@@ -373,7 +384,7 @@ function renderHome() {
   const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
   let html = homeHelloHTML(late, soon) + homeTopExtras();
   // Próximos dias, agrupado por dia
-  html += `<div class="sec-h"><h2>📅 Próximos dias</h2>${late.length ? `<span class="badge bad">${late.length} atrasado(s)</span>` : ''}<a href="#agenda" class="sec-link">Agenda ›</a></div>`;
+  html += `<div class="sec-h"><h2>${ph('calendar-dots', 'inl')} Próximos dias</h2>${late.length ? `<span class="badge bad">${late.length} atrasado(s)</span>` : ''}<a href="#agenda" class="sec-link">Agenda ›</a></div>`;
   if (late.length || soon.length) {
     const groups = [];
     if (late.length) groups.push(['Atrasados', late, 'bad']);
@@ -388,7 +399,7 @@ function renderHome() {
   const oldDoses = typeof dosesFor === 'function' ? dosesFor(addDays(today(), -1)).filter((d) => doseState(d) === 'esquecida') : [];
   if (meds.length) {
     const given = doses.filter((d) => d.given).length;
-    html += `<div class="sec-h"><h2>💊 Medicamentos em uso</h2>${doses.length ? `<span class="badge ${given === doses.length ? 'good' : ''}">${given}/${doses.length} doses hoje</span>` : ''}</div>
+    html += `<div class="sec-h"><h2>${ph('pill', 'inl')} Medicamentos em uso</h2>${doses.length ? `<span class="badge ${given === doses.length ? 'good' : ''}">${given}/${doses.length} doses hoje</span>` : ''}</div>
       <div class="card med-card">${meds.map((r) => {
         const p = petById(r.petId);
         const mine = oldDoses.filter((d) => d.r.id === r.id).concat(doses.filter((d) => d.r.id === r.id));
@@ -1150,7 +1161,7 @@ function renderContatos() {
       <button class="btn primary" id="addC">+ Adicionar contato</button></div>`;
   } else {
     h = `<div class="list">${list.map((c, i) => `<div class="item" data-contact="${c.id}">
-      <div class="ico c${(i % 6) + 1}">${CONTACT_KINDS[c.kind] || '📇'}</div>
+      <div class="ico c${(i % 6) + 1}">${ph(CONTACT_PH[c.kind] || 'address-book') || CONTACT_KINDS[c.kind] || '📇'}</div>
       <div class="body"><div class="t">${esc(c.name)}</div>
         <div class="s">${esc([c.kind, c.phone, c.hours].filter(Boolean).join(' · '))}</div>
         ${c.instagram || c.site ? `<div class="s">${esc([instaHandle(c.instagram), siteUrl(c.site).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')].filter(Boolean).join(' · '))}</div>` : ''}
@@ -1262,7 +1273,7 @@ function stockItemHTML(it, i = 0) {
   const expB = st.expired ? '<span class="badge bad">Vencido</span>' : st.expSoon ? `<span class="badge warn">Vence ${st.expDays === 0 ? 'hoje' : `em ${st.expDays} dia(s)`}</span>` : '';
   const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">${st.days === Infinity ? 'Acabando' : `Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}`}</span>`
     : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
-  return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
+  return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${ph(STOCK_PH[it.kind] || 'package') || STOCK_KINDS[it.kind] || '📦'}</div>
     <div class="body"><div class="t">${esc(stockTitle(it))}${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}${it.liked ? ` <span class="small">${esc(it.liked.split(' ')[0])}</span>` : ''}</div>
       <div class="s">${it.kind === 'Outro' ? 'Outro · ' : ''}${stockManual(it) ? 'tem' : 'resta ~'} ${esc(st.leftLabel)}${it.linkMed ? ` · remédio ${esc(it.linkMed)}` + (linkedRate(it) ? ` (${String(Math.round(linkedRate(it) * 100) / 100).replace('.', ',')}/dia)` : '') : ''}${it.linkCare ? ` · ${esc(it.linkCare.split(' ')[0].toLowerCase())}` : ''}${Number(it.monthly) > 0 ? ` · usa ${String(it.monthly).replace('.', ',')} ${esc(it.unit)}/mês` : Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}${it.expiry ? ' · validade ' + fmtD(it.expiry) : ''}${it.shop ? ' · 🛒 ' + esc(it.shop) : ''}</div>
       ${priceLine(it) ? `<div class="s">${priceLine(it)}</div>` : ''}
