@@ -168,7 +168,8 @@ const TYPES = {
   despesa: {
     label: 'Gasto', plural: 'Gastos', icon: '💰',
     fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: EXP_CAT_NAMES, req: true },
-      { k: 'name', label: 'Descrição', t: 'text' }, F.date, { ...F.cost, req: true }, F.notes],
+      { k: 'name', label: 'Descrição', t: 'text' }, { ...F.date, label: 'Data da compra' },
+      { ...F.cost, label: 'Valor total (R$)', req: true, half: true }, { k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', step: '1', ph: '1', half: true }, F.notes],
     title: (r) => r.name || r.category,
   },
   documento: {
@@ -210,6 +211,20 @@ function bindScopeChips(onChange) {
   sync();
 }
 const recFiles = (r) => r.fileIds || (r.fileId ? [r.fileId] : []);
+/* Compra parcelada: cada parcela entra no mês em que é paga (1ª no mês da compra) */
+function addMonthsTo(s, n) {
+  const [y, m, d] = s.split('-').map(Number);
+  const last = new Date(y, m - 1 + n + 1, 0).getDate();
+  const dt = new Date(y, m - 1 + n, Math.min(d, last));
+  return toISO(dt);
+}
+function costParts(r) {
+  const n = Math.max(1, Math.min(48, Math.round(Number(r.installments) || 1)));
+  const cents = Math.round(Number(r.cost) * 100);
+  if (n === 1) return [{ ...r, _src: r }];
+  const part = Math.floor(cents / n), extra = cents - part * n;
+  return [...Array(n)].map((_, i) => ({ ...r, _src: r, cost: (part + (i < extra ? 1 : 0)) / 100, date: addMonthsTo(r.date, i), _parcel: `${i + 1}/${n}` }));
+}
 function finCategory(r) {
   if (r.type === 'despesa') { const c = legacyCat(r.category, r.name); return EXP_CATS[c] ? c : 'Outros'; }
   if (r.type === 'vacina') return 'Vacinas';
@@ -284,6 +299,7 @@ function render() {
   else if (route === 'pesos') renderPesos();
   else if (route === 'carteira' && petById(args[0])) renderCarteira(args[0]);
   else if (route === 'historico' && petById(args[0])) renderHistorico(args[0]);
+  else if (typeof EXTRA_ROUTES !== 'undefined' && EXTRA_ROUTES[route] && EXTRA_ROUTES[route](...args) !== false) {}
   else renderHome();
   window.scrollTo(0, 0);
 }
@@ -348,13 +364,14 @@ function renderHome() {
         <div class="muted small">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div>
         ${w ? `<div class="muted small">${String(w.kg).replace('.', ',')} kg</div>` : ''}</div></button>`;
     }).join('') + `</div>`;
-    html += `<button class="btn primary" id="goPesos" style="width:100%;margin:4px 0 8px">📈 Gráfico de peso de todos os pets</button>`;
+    html += homeTopExtras();
     html += driveHomeBanner();
     const late = rem.filter((x) => x.when < today());
     if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
     html += `<h2>Próximos 14 dias</h2>`;
     html += soon.length ? reminderList(soon)
       : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
+    html += homeMidExtras();
     const low = state.stock.filter((it) => stockStatus(it).low);
     if (low.length) html += `<h2>Estoque acabando</h2><div class="list">${low.map(stockItemHTML).join('')}</div>`;
     html += petsHTML;
@@ -373,6 +390,7 @@ function renderHome() {
   bindStock();
   const gb = $('#gBanner'); if (gb) gb.onclick = driveBackupNow;
   const gp = $('#goPesos'); if (gp) gp.onclick = () => go('pesos');
+  bindHomeExtras();
   fab(() => openPetForm(), 'Cadastrar pet');
 }
 
@@ -386,14 +404,17 @@ function renderPet(id, tab) {
     <div class="muted">${esc([p.species, p.breed, p.sex].filter(Boolean).join(' · '))}</div>
     ${p.birth ? `<div class="muted small">${esc(age(p.birth))} · nasceu em ${fmtD(p.birth)}</div>` : ''}</div>
     <button class="btn sm" id="editPet">Editar</button></div>
-    <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" id="goCart" style="flex:1">🪪 Carteira de vacinação</button>
-    <button class="btn primary" id="goHist" style="flex:1">📄 Histórico em PDF</button></div>`;
+    <div class="quick" style="margin-top:12px"><button class="btn primary" id="goCart">🪪 Carteira de vacinação</button>
+    <button class="btn primary" id="goHist">📄 Histórico em PDF</button>
+    <button class="btn" id="goVet">🩺 Vou ao vet</button><button class="btn" id="goLost">🆘 Pet perdido</button></div>`;
   html += `<div class="tabs">${PET_TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`;
   html += `<div id="tabBody"></div>`;
   view.innerHTML = html;
   $('#editPet').onclick = () => openPetForm(p);
   $('#goCart').onclick = () => go('carteira/' + id);
   $('#goHist').onclick = () => go('historico/' + id);
+  $('#goVet').onclick = () => go('vet/' + id);
+  $('#goLost').onclick = () => go('perdido/' + id);
   view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => history.replaceState(null, '', `#pet/${id}/${b.dataset.tab}`) || renderPet(id, b.dataset.tab)));
   const body = $('#tabBody');
   view.querySelector('.tabs .active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -402,6 +423,7 @@ function renderPet(id, tab) {
     body.innerHTML = petSummary(p);
     body.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => openRecordForm({ type: b.dataset.add, petId: id })));
     bindItems(body);
+    bindHomeExtras(body);
     fab(() => quickAdd(id), 'Novo registro');
     return;
   }
@@ -420,6 +442,7 @@ function renderPet(id, tab) {
     fab(() => openRecordForm({ type: 'documento', petId: id }), 'Adicionar documento');
     return;
   }
+  if (typeof petTabHook === 'function' && petTabHook(id, tab, body)) return;
   const list = recsOf(id, tab);
   let top = '';
   if (tab === 'peso') top = weightChart(list) + `<button class="btn sm" id="cmpPesos" style="margin-bottom:10px">📈 Comparar com os outros pets</button>`;
@@ -441,7 +464,7 @@ function recordItem(r, showWho = false) {
   const T = TYPES[r.type];
   const sub = [];
   if (showWho) sub.push(whoLabel(r));
-  if (r.type === 'remedio') sub.push(r.freq, medStatus(r).label);
+  if (r.type === 'remedio') sub.push(r.freq, r.times ? '⏰ ' + medTimes(r).join(', ') : '', medStatus(r).label);
   else if (r.type === 'alimentacao') sub.push(r.kind, r.amount, 'desde ' + fmtD(r.date));
   else sub.push(fmtD(r.date) + (r.time ? ' às ' + r.time : ''));
   if (r.nextDate && r.type !== 'evento') sub.push((r.done ? '✓ ' : 'Próx.: ') + fmtD(r.nextDate));
@@ -471,6 +494,7 @@ function petSummary(p) {
     <div class="stat"><div class="v">${lastVac ? fmtD(lastVac.date) : '—'}</div><div class="l">Última vacina${lastVac ? ' · ' + esc(lastVac.name) : ''}</div></div>
     <div class="stat"><div class="v">${money(spent)}</div><div class="l">Gastos em ${y}</div></div></div>`;
 
+  h += petSummaryExtras(p);
   h += `<h2>Lembretes</h2>` + (rem.length ? reminderList(rem, false) : `<p class="muted">Nenhum lembrete pendente.</p>`);
   if (meds.length) h += `<h2>Medicamentos em uso</h2><div class="list">${meds.map(recordItem).join('')}</div>`;
   if (cond.length) h += `<h2>Doenças e alergias</h2><div class="list">${cond.map(recordItem).join('')}</div>`;
@@ -767,7 +791,14 @@ function renderAgenda() {
   const late = rem.filter((x) => x.when < today());
   const next = rem.filter((x) => x.when >= today());
   let h = `<div class="chips" style="margin-bottom:12px"><button class="chip ${agendaMode === 'proximos' ? 'active' : ''}" data-am="proximos">📅 Próximos</button>
+    <button class="chip ${agendaMode === 'mes' ? 'active' : ''}" data-am="mes">🗓️ Mês</button>
     <button class="chip ${agendaMode === 'historico' ? 'active' : ''}" data-am="historico">🕒 Linha do tempo</button></div>`;
+  if (agendaMode === 'mes') {
+    view.innerHTML = h + '<div id="calBox"></div>';
+    view.querySelectorAll('[data-am]').forEach((b) => (b.onclick = () => { agendaMode = b.dataset.am; renderAgenda(); }));
+    renderCalendar($('#calBox'));
+    return;
+  }
   if (agendaMode === 'historico') {
     view.innerHTML = h + timelineHTML(state.records.filter((r) => petById(r.petId) || (r.type === 'despesa' && !r.petId)), true);
     view.querySelectorAll('[data-am]').forEach((b) => (b.onclick = () => { agendaMode = b.dataset.am; renderAgenda(); }));
@@ -797,7 +828,8 @@ function renderGastos() {
   const selM = f.period === 'mes' ? thisM : f.period === 'passado' ? prevM : f.period === 'outro' ? (f.month || thisM) : '';
   const inPeriod = (d) => selM ? (d || '').startsWith(selM) : f.period === 'ano' ? (d || '').startsWith(y) : true;
   const okPet = (r) => !f.pet || (f.pet === '__geral' ? !petById(r.petId) : r.petId === f.pet);
-  const base = state.records.filter((r) => Number(r.cost) > 0 && r.date && (petById(r.petId) || (r.type === 'despesa' && !r.petId)) && okPet(r));
+  const base = state.records.filter((r) => Number(r.cost) > 0 && r.date && (petById(r.petId) || (r.type === 'despesa' && !r.petId)) && okPet(r)).flatMap(costParts);
+  const futureParc = base.filter((r) => r._parcel && r.date.slice(0, 7) > thisM);
   const inP = base.filter((r) => inPeriod(r.date));
   const recs = inP.filter((r) => !f.cat || finCategory(r) === f.cat).sort((a, b) => b.date.localeCompare(a.date));
   const sum = (l) => l.reduce((s, r) => s + Number(r.cost), 0);
@@ -826,7 +858,8 @@ function renderGastos() {
   const monthsWith = new Set(inP.map((r) => r.date.slice(0, 7))).size || 1;
   h += `<div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${money(totalP)}</div><div class="l">Total ${esc(perLabel)}</div>${cmp}</div>
     ${selM ? `<div class="stat"><div class="v">${cats.length}</div><div class="l">Categorias com gasto</div></div>` : `<div class="stat"><div class="v">${money(totalP / monthsWith)}</div><div class="l">Média por mês</div></div>`}
-    <div class="stat"><div class="v">${inP.length}</div><div class="l">Lançamentos</div></div></div>`;
+    <div class="stat"><div class="v">${inP.length}</div><div class="l">Lançamentos</div></div>
+    ${futureParc.length ? `<div class="stat"><div class="v">${money(sum(futureParc))}</div><div class="l">Parcelas a pagar nos próximos meses (${futureParc.length})</div></div>` : ''}</div>`;
   // por categoria
   const budgetCats = Object.keys(budgets).filter((c) => budgets[c] > 0 && !byCat[c]);
   h += `<h2>Por categoria <button class="btn sm" id="gBudget" style="float:right">🎯 Limites por mês</button></h2>`;
@@ -842,7 +875,8 @@ function renderGastos() {
     }).join('')}</div><p class="muted small">Toque numa categoria para ver só os lançamentos dela.</p>`;
   } else h += `<p class="muted">Nenhum gasto ${esc(perLabel)}.</p>`;
   // por mês (12 meses)
-  const end = selM ? selM : thisM;
+  const lastM = base.reduce((m, r) => (r.date.slice(0, 7) > m ? r.date.slice(0, 7) : m), thisM);
+  const end = selM && selM > lastM ? selM : selM && selM < thisM ? selM : lastM;
   const [ey, em] = end.split('-').map(Number);
   const months = [...Array(12)].map((_, i) => ymOf(new Date(ey, em - 12 + i, 1)));
   const baseC = base.filter((r) => !f.cat || finCategory(r) === f.cat);
@@ -852,13 +886,14 @@ function renderGastos() {
     h += `<h2>Por mês${f.cat ? ` · ${catIcon(f.cat)} ${esc(f.cat)}` : ''}</h2><div class="card"><div class="mchart">${byM.map(([m, v]) => {
       const [yy, mm] = m.split('-').map(Number);
       const lbl = new Date(yy, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
-      return `<button class="mcol ${m === selM ? 'sel' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace('R$', '').trim().replace(/,\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
+      return `<button class="mcol ${m === selM ? 'sel' : ''} ${m > thisM ? 'fut' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace('R$', '').trim().replace(/,\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
     }).join('')}</div></div><p class="muted small">Toque num mês para ver os gastos dele.</p>`;
   }
   // lançamentos
   h += `<h2>Lançamentos${f.cat ? ` · ${catIcon(f.cat)} ${esc(f.cat)} <button class="chip" id="gClearCat">✕ limpar</button>` : ''}${f.cat ? ` <span class="badge">${money(total)}</span>` : ''}</h2>` + (recs.length ? `<div class="list">${recs.map((r) =>
     `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
-      <div class="s">${esc(whoLabel(r))} · ${catIcon(finCategory(r))} ${esc(finCategory(r))} · ${fmtD(r.date)}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`).join('')}</div>`
+      <div class="s">${esc(whoLabel(r))} · ${catIcon(finCategory(r))} ${esc(finCategory(r))} · ${r._parcel ? `parcela ${r._parcel} · comprado em ${fmtD(r._src.date)}` : fmtD(r.date)}</div></div>
+      <div class="right"><b>${money(r.cost)}</b>${r._parcel ? `<div class="small muted">de ${money(r._src.cost)}</div>` : ''}</div></div>`).join('')}</div>`
     : `<p class="muted">Nenhum gasto no período.</p>`);
   h += `<div class="row" style="margin-top:14px"><button class="btn sm" id="csv">⬇️ Exportar planilha (CSV)</button></div>`;
   view.innerHTML = h;
@@ -1080,7 +1115,8 @@ function openRestock(it) {
     title: `🛒 Comprei: ${it.name}`,
     body: `<p class="muted small" style="margin-top:0">Agora resta ~${esc(st.leftLabel)}.</p>
       ${fieldHTML({ k: 'add', label: `Quanto comprou (${it.unit})`, t: 'number', req: true }, '')}
-      ${fieldHTML({ k: 'cost', label: 'Quanto pagou (R$) — opcional, entra nos Gastos', t: 'money' }, '')}
+      <div class="field-row">${fieldHTML({ k: 'cost', label: 'Quanto pagou no total (R$) · opcional, entra nos Gastos', t: 'money' }, '')}
+      ${fieldHTML({ k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', ph: '1' }, '')}</div>
       ${fieldHTML({ k: 'buyDate', label: 'Data da compra', t: 'date', req: true }, today())}
       ${scopeChipsHTML(it.scope || (scopeOptions().gatos && (it.kind === 'Areia' || /gat/i.test(it.name)) ? 'gatos' : 'geral'), false)}`,
     onOpen: () => bindScopeChips(),
@@ -1100,7 +1136,7 @@ function openRestock(it) {
       it.scope = scope;
       if (cost > 0) {
         const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Tapete higiênico': 'Tapete higiênico' }[it.kind] || 'Outros';
-        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, date: buyDate, cost, notes: null });
+        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
       }
       await save(); toast('Estoque atualizado'); render();
     },
@@ -1170,6 +1206,7 @@ function openPetForm(pet) {
     ${fieldHTML({ k: 'breed', label: 'Raça', t: 'text', ph: 'ex: SRD, Shih Tzu' }, p.breed)}</div>
     <div class="field-row">${fieldHTML({ k: 'sex', label: 'Sexo', t: 'select', opts: ['Macho', 'Fêmea'] }, p.sex)}
     ${fieldHTML({ k: 'birth', label: 'Nascimento (aprox. se não souber)', t: 'date' }, p.birth)}</div>
+    <div class="field-row">${fieldHTML({ k: 'adopted', label: 'Chegou em casa em', t: 'date' }, p.adopted)}<div></div></div>
     <div class="field-row"><div><label class="check" style="margin-top:28px"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label></div>
     ${fieldHTML({ k: 'neuterDate', label: 'Data da castração', t: 'date' }, p.neuterDate)}</div>
     <div class="field-row">${fieldHTML({ k: 'blood', label: 'Tipo sanguíneo', t: 'text', list: BLOOD_TYPES, ph: 'ex: A, B, DEA 1.1 negativo' }, p.blood)}
@@ -1190,7 +1227,7 @@ function openPetForm(pet) {
       };
     },
     onSave: async (fd) => {
-      const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
+      const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
       data.photo = photo;
       if (pet) Object.assign(pet, data);
@@ -1208,6 +1245,7 @@ function openPetForm(pet) {
 }
 
 function openRecordForm(rec) {
+  if (rec.type === 'diario' && !rec.id) return openDiario(rec.petId);
   const T = TYPES[rec.type];
   const isNew = !rec.id;
   const pet = petById(rec.petId);
@@ -1227,6 +1265,7 @@ function openRecordForm(rec) {
     body,
     onOpen: () => {
       if (isNew) autoNext(rec);
+      formHook(rec);
       hydrateThumbs($('#modalBody'));
       document.querySelectorAll('#keepFiles .thumb').forEach((t) => (t.querySelector('.x').onclick = (e) => {
         e.preventDefault(); const cb = t.querySelector('input'); cb.checked = !cb.checked; t.classList.toggle('removed', !cb.checked);
@@ -1458,7 +1497,7 @@ async function importData(data) {
   }
 }
 function exportCSV(recs) {
-  const rows = [['Data', 'Pet / para quem', 'Categoria', 'Descrição', 'Valor']].concat(recs.map((r) => [fmtD(r.date), whoLabel(r).replace(/^\S+ /, ''), finCategory(r), TYPES[r.type].title(r), String(r.cost).replace('.', ',')]));
+  const rows = [['Data', 'Pet / para quem', 'Categoria', 'Descrição', 'Parcela', 'Valor']].concat(recs.map((r) => [fmtD(r.date), whoLabel(r).replace(/^\S+ /, ''), finCategory(r), TYPES[r.type].title(r), r._parcel || 'à vista', String(r.cost).replace('.', ',')]));
   const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   download(`gastos-pets-${today()}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }
@@ -1668,8 +1707,8 @@ async function notifyDue(force) {
   const due = reminders().filter((x) => x.when <= today());
   const low = state.stock.filter((it) => stockStatus(it).low);
   state.settings.lastNotify = today(); await save();
-  if (!due.length && !low.length) return force && toast('Nada para hoje');
-  const lines = due.map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).concat(low.map((it) => `📦 ${it.name} acabando`));
+  if (!due.length && !low.length && !notifyExtras().length) return force && toast('Nada para hoje');
+  const lines = due.map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).concat(low.map((it) => `📦 ${it.name} acabando`), notifyExtras());
   const body = lines.slice(0, 6).join('\n') + (lines.length > 6 ? `\n+${lines.length - 6}` : '');
   const reg = await navigator.serviceWorker?.getRegistration();
   const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-hoje' };
@@ -1698,6 +1737,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 /* ---------------- Início ---------------- */
 (async function start() {
+  // espera os outros scripts (extras.js) carregarem antes de desenhar a tela
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r));
   try { await load(); } catch (e) { console.error(e); toast('Não foi possível abrir o armazenamento'); }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   // Link especial ?inicial carrega os pets iniciais (só se o app estiver vazio)

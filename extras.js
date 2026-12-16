@@ -1,0 +1,717 @@
+/* Meus Pets · funções extras
+   Doses de remédio, diário rápido, emergência, alertas inteligentes, "vou ao vet",
+   rotina da casa, calendário do mês, fotos e marcos, aniversários e cartaz de pet perdido.
+   Carregado depois do app.js e usa as mesmas funções e o mesmo "state". */
+
+const petHex = (p) => LINE_COLORS[Math.max(0, state.pets.indexOf(p)) % LINE_COLORS.length];
+const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dot = (p) => `<span class="pdot" style="background:${petHex(p)}"></span>`;
+const isCat = (p) => p?.species === 'Gato';
+
+/* ================= Novos tipos de registro ================= */
+const DI = {
+  appetite: ['Normal', 'Comeu pouco', 'Não comeu', 'Comeu muito'],
+  water: ['Normal', 'Bebeu pouco', 'Bebeu muito'],
+  pee: ['Normal', 'Pouco', 'Muito', 'Não fez', 'Com sangue'],
+  poop: ['Normal', 'Mole', 'Diarreia', 'Duro', 'Não fez', 'Com sangue'],
+  vomit: ['Não', '1 vez', '2 vezes', '3 ou mais'],
+  mood: ['😄 Animado', '🙂 Normal', '😴 Quieto', '😿 Triste', '😾 Irritado', '🤒 Parece doente'],
+};
+const DI_LABEL = { appetite: '🍽️ Comeu', water: '💧 Bebeu', pee: '💛 Xixi', poop: '💩 Cocô', vomit: '🤮 Vômito', mood: '💗 Humor' };
+const vomitN = (r) => ({ '1 vez': 1, '2 vezes': 2, '3 ou mais': 3 }[r.vomit] || 0);
+function diarioTitle(r) {
+  const out = [];
+  if (vomitN(r)) out.push('Vomitou ' + r.vomit);
+  if (r.appetite && r.appetite !== 'Normal') out.push(r.appetite);
+  if (r.water && r.water !== 'Normal') out.push(r.water);
+  if (r.pee && r.pee !== 'Normal') out.push('Xixi: ' + r.pee.toLowerCase());
+  if (r.poop && r.poop !== 'Normal') out.push('Cocô: ' + r.poop.toLowerCase());
+  if (r.mood && !/Normal|Animado/.test(r.mood)) out.push(r.mood);
+  if (out.length) return out.join(' · ');
+  const ok = ['appetite', 'water', 'pee', 'poop', 'vomit', 'mood'].filter((k) => r[k]);
+  return ok.length ? 'Tudo normal ' + (r.mood && /Animado/.test(r.mood) ? '😄' : '✓') : 'Anotação do diário';
+}
+TYPES.diario = {
+  label: 'Diário', plural: 'Diário', icon: '📓',
+  fields: [F.date, { k: 'time', label: 'Hora', t: 'time', half: true },
+    { k: 'appetite', label: 'Comeu', t: 'select', opts: DI.appetite, half: true }, { k: 'water', label: 'Bebeu', t: 'select', opts: DI.water, half: true },
+    { k: 'pee', label: 'Xixi', t: 'select', opts: DI.pee, half: true }, { k: 'poop', label: 'Cocô', t: 'select', opts: DI.poop, half: true },
+    { k: 'vomit', label: 'Vômito', t: 'select', opts: DI.vomit, half: true }, { k: 'mood', label: 'Humor', t: 'select', opts: DI.mood }, F.notes],
+  title: diarioTitle,
+};
+const MILESTONES = ['Chegou em casa', 'Aniversário', 'Primeiro banho', 'Primeira vacina', 'Castração', 'Primeira viagem', 'Conquista', 'Outro'];
+TYPES.foto = {
+  label: 'Foto / marco', plural: 'Fotos', icon: '📸',
+  fields: [F.date, { k: 'name', label: 'Legenda', t: 'text', ph: 'ex: Dormindo no sofá' }, { k: 'milestone', label: 'É um marco? (opcional)', t: 'select', opts: MILESTONES },
+    { k: 'file', label: 'Fotos (pode escolher várias)', t: 'file' }, F.notes],
+  title: (r) => r.name || r.milestone || 'Foto',
+};
+TYPE_COLOR.diario = 'c3'; TYPE_COLOR.foto = 'c6';
+// ordem do "Registrar rápido": diário logo no começo
+{ const order = ['diario', 'peso', 'vacina', 'remedio', 'alimentacao', 'saude', 'cuidado', 'evento', 'despesa', 'documento', 'foto', 'nota'];
+  const copy = { ...TYPES }; for (const k of Object.keys(TYPES)) delete TYPES[k]; for (const k of order) if (copy[k]) TYPES[k] = copy[k];
+  for (const k of Object.keys(copy)) if (!TYPES[k]) TYPES[k] = copy[k]; }
+PET_TABS.splice(2, 0, ['diario', '📓 Diário']);
+PET_TABS.splice(PET_TABS.findIndex((t) => t[0] === 'documento'), 0, ['foto', '📸 Fotos']);
+
+// Remédio: horários das doses
+{ const f = TYPES.remedio.fields; const i = f.findIndex((x) => x.k === 'freq');
+  f.splice(i + 1, 0, { k: 'times', label: 'Horários das doses (para lembrar e marcar "dei a dose")', t: 'text', ph: 'ex: 08:00, 20:00' }); }
+
+/* ================= Remédio dose a dose ================= */
+function medTimes(r) {
+  return (String(r.times || '').match(/\d{1,2}(?:[:hH]\d{2})?/g) || [])
+    .map((t) => { const [h, m] = t.split(/[:hH]/); return pad(Math.min(23, +h)) + ':' + pad(Math.min(59, +(m || 0))); })
+    .filter((v, i, a) => a.indexOf(v) === i).sort();
+}
+function suggestTimes(freq) {
+  const f = (freq || '').toLowerCase();
+  const h = (f.match(/(\d+)\s*(h|hora)/) || [])[1];
+  if (h) { const n = Math.max(1, Math.round(24 / Number(h))); const start = n >= 3 ? 6 : 8; return [...Array(Math.min(n, 6))].map((_, i) => pad((start + i * Number(h)) % 24) + ':00').sort().join(', '); }
+  if (/1\s*x|uma vez|1 vez|diári|por dia/.test(f) && !/2|3/.test(f)) return '08:00';
+  if (/2\s*x|duas/.test(f)) return '08:00, 20:00';
+  if (/3\s*x|três|tres/.test(f)) return '06:00, 14:00, 22:00';
+  return '';
+}
+function formHook(rec) {
+  if (rec.type !== 'remedio') return;
+  const fr = $('#f_freq'), tm = $('#f_times');
+  if (!fr || !tm) return;
+  fr.addEventListener('change', () => { if (!tm.value.trim()) { const s = suggestTimes(fr.value); if (s) { tm.value = s; toast('Horários sugeridos: ' + s); } } });
+}
+function medActiveOn(r, day) {
+  if (r.stopped || !r.date || r.date > day) return false;
+  if (!r.days) return true;
+  return day <= addDays(r.date, Number(r.days) - 1);
+}
+function dosesFor(day, petId) {
+  const out = [];
+  for (const r of state.records) {
+    if (r.type !== 'remedio' || (petId && r.petId !== petId)) continue;
+    const pet = petById(r.petId); if (!pet || !medActiveOn(r, day)) continue;
+    for (const t of medTimes(r)) {
+      const key = `${day}T${t}`, v = r.doses?.[key];
+      out.push({ r, pet, day, t, key, given: v && v !== 'skip' ? v : null, skipped: v === 'skip' });
+    }
+  }
+  return out.sort((a, b) => (a.day + a.t).localeCompare(b.day + b.t) || a.pet.name.localeCompare(b.pet.name));
+}
+function doseState(d) {
+  if (d.given) return 'dada';
+  if (d.skipped) return 'pulada';
+  const now = today() + 'T' + nowHM();
+  const [hh, mm] = d.t.split(':').map(Number);
+  const late = new Date(); late.setHours(hh + 1, mm, 0, 0);
+  if (d.day < today() || (d.day === today() && new Date() > late)) return 'esquecida';
+  return (d.day + 'T' + d.t) <= now ? 'agora' : 'depois';
+}
+function forgottenDoses(petId) {
+  return dosesFor(addDays(today(), -1), petId).concat(dosesFor(today(), petId)).filter((d) => doseState(d) === 'esquecida');
+}
+async function setDose(rid, key, val) {
+  const r = state.records.find((x) => x.id === rid); if (!r) return;
+  r.doses = r.doses || {};
+  if (val == null) delete r.doses[key]; else r.doses[key] = val;
+  // guarda só os últimos 120 dias
+  const lim = addDays(today(), -120); for (const k of Object.keys(r.doses)) if (k < lim) delete r.doses[k];
+  await save(); render();
+}
+function doseItem(d) {
+  const st = doseState(d);
+  const badge = st === 'dada' ? `<span class="badge ok">✓ dada às ${new Date(d.given).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`
+    : st === 'pulada' ? `<span class="badge">pulada</span>`
+    : st === 'esquecida' ? `<span class="badge bad">Esquecida${d.day < today() ? ' (ontem)' : ''}</span>`
+    : st === 'agora' ? `<span class="badge warn">Agora</span>` : `<span class="badge">${d.t}</span>`;
+  const btns = st === 'dada' || st === 'pulada' ? `<button class="btn sm ghost" data-undose="${d.r.id}|${d.key}">Desfazer</button>`
+    : `<button class="btn sm primary" data-dose="${d.r.id}|${d.key}">✓ Dei a dose</button>${st === 'esquecida' ? `<button class="btn sm ghost" data-skipdose="${d.r.id}|${d.key}">Pular</button>` : ''}`;
+  return `<div class="item dose ${st}"><div class="ico c4">💊</div>
+    <div class="body"><div class="t">${d.t} · ${esc(d.r.name)}${d.r.dose ? ' · ' + esc(d.r.dose) : ''}</div><div class="s">${dot(d.pet)}<b>${esc(d.pet.name)}</b>${d.r.reason ? ' · ' + esc(d.r.reason) : ''}</div></div>
+    <div class="right">${badge}<div class="row" style="margin-top:6px;justify-content:flex-end">${btns}</div></div></div>`;
+}
+function dosesSectionHTML(petId) {
+  const list = dosesFor(today(), petId);
+  const old = dosesFor(addDays(today(), -1), petId).filter((d) => doseState(d) === 'esquecida');
+  if (!list.length && !old.length) return '';
+  const done = list.filter((d) => d.given).length;
+  return `<h2>💊 Doses de hoje <span class="badge">${done}/${list.length}</span></h2><div class="list">${old.concat(list).map(doseItem).join('')}</div>`;
+}
+function bindDoses(root) {
+  root.querySelectorAll('[data-dose]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [id, k] = b.dataset.dose.split('|'); setDose(id, k, new Date().toISOString()); toast('Dose registrada 💊'); }));
+  root.querySelectorAll('[data-skipdose]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [id, k] = b.dataset.skipdose.split('|'); setDose(id, k, 'skip'); }));
+  root.querySelectorAll('[data-undose]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [id, k] = b.dataset.undose.split('|'); setDose(id, k, null); }));
+}
+function adherence(r, days = 7) {
+  let tot = 0, ok = 0;
+  for (let i = 0; i < days; i++) {
+    const day = addDays(today(), -i);
+    if (!medActiveOn(r, day)) continue;
+    for (const t of medTimes(r)) { if (day === today() && t > nowHM()) continue; tot++; const v = r.doses?.[`${day}T${t}`]; if (v && v !== 'skip') ok++; }
+  }
+  return { tot, ok };
+}
+// Aviso na hora da dose enquanto o app está aberto (com o app fechado, só com nuvem, na etapa final)
+const doseNotified = new Set();
+async function doseTick() {
+  const due = dosesFor(today()).filter((d) => doseState(d) === 'agora' && !doseNotified.has(d.key + d.r.id));
+  if (!due.length) return;
+  due.forEach((d) => doseNotified.add(d.key + d.r.id));
+  const txt = due.map((d) => `${d.pet.name}: ${d.r.name}${d.r.dose ? ' (' + d.r.dose + ')' : ''}`).join('\n');
+  toast('💊 Hora do remédio: ' + due.map((d) => d.pet.name).join(', '));
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const opts = { body: txt, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'dose-' + due[0].key };
+    if (reg) reg.showNotification('💊 Hora do remédio', opts); else new Notification('💊 Hora do remédio', opts);
+  }
+  if ((location.hash || '#home') === '#home' || location.hash.startsWith('#pet/')) render();
+}
+setInterval(doseTick, 60 * 1000);
+setTimeout(doseTick, 4000);
+
+/* ================= Diário rápido ================= */
+function openDiario(petId) {
+  const sel = new Set(petId ? [petId] : []);
+  const row = (k) => `<div class="field"><label>${DI_LABEL[k]}</label><div class="chips" style="flex-wrap:wrap">${DI[k].map((o) =>
+    `<label class="chip"><input type="radio" name="${k}" value="${esc(o)}" hidden>${esc(o)}</label>`).join('')}</div></div>`;
+  openModal({
+    title: '📓 Diário rápido',
+    body: `${state.pets.length > 1 ? `<div class="field"><label>Quem? (pode marcar vários)</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) =>
+      `<label class="chip ${sel.has(p.id) ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${sel.has(p.id) ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`).join('')}</div></div>` : ''}
+      <p class="muted small" style="margin-top:0">Toque só no que quiser anotar. O que ficar sem marcar não é salvo.</p>
+      ${['appetite', 'water', 'pee', 'poop', 'vomit', 'mood'].map(row).join('')}
+      <div class="field-row">${fieldHTML({ k: 'date', label: 'Data', t: 'date' }, today())}${fieldHTML({ k: 'time', label: 'Hora', t: 'time' }, nowHM())}</div>
+      ${fieldHTML({ k: 'notes', label: 'Observação', t: 'textarea' }, '')}`,
+    onOpen: () => {
+      document.querySelectorAll('#modalBody input[type=radio], #modalBody input[type=checkbox]').forEach((inp) => (inp.onclick = () => {
+        // tocar de novo desmarca
+        if (inp.type === 'radio' && inp.dataset.was === '1') { inp.checked = false; }
+        document.querySelectorAll(`#modalBody input[name="${inp.name}"]`).forEach((o) => { o.dataset.was = o.checked ? '1' : ''; o.parentElement.classList.toggle('active', o.checked); });
+      }));
+    },
+    onSave: async (fd) => {
+      const pets = state.pets.length > 1 ? fd.getAll('pets') : [state.pets[0]?.id];
+      if (!pets.length || !pets[0]) { toast('Escolha o pet'); return false; }
+      const data = {};
+      for (const k of ['appetite', 'water', 'pee', 'poop', 'vomit', 'mood']) { const v = fd.get(k); if (v) data[k] = v; }
+      const notes = (fd.get('notes') || '').trim(); if (notes) data.notes = notes;
+      if (!Object.keys(data).length) { toast('Marque pelo menos uma coisa'); return false; }
+      for (const pid of pets) state.records.push({ id: uid(), type: 'diario', petId: pid, created: Date.now(), date: fd.get('date') || today(), time: fd.get('time') || null, ...data });
+      await save();
+      const al = smartAlerts().filter((a) => pets.includes(a.pet.id) && a.level === 'bad');
+      toast(al.length ? '⚠️ ' + al[0].text : 'Anotado no diário 📓');
+      render();
+    },
+  });
+}
+function diarioWeek(petId, days = 7) {
+  const from = addDays(today(), -(days - 1));
+  const l = state.records.filter((r) => r.type === 'diario' && r.petId === petId && r.date >= from);
+  const daysWith = (fn) => new Set(l.filter(fn).map((r) => r.date)).size;
+  return {
+    n: l.length,
+    vomit: l.reduce((s, r) => s + vomitN(r), 0),
+    loose: l.filter((r) => r.poop === 'Diarreia' || r.poop === 'Mole').length,
+    noEat: daysWith((r) => r.appetite === 'Não comeu'),
+    lowEat: daysWith((r) => r.appetite === 'Comeu pouco' || r.appetite === 'Não comeu'),
+    blood: l.filter((r) => r.pee === 'Com sangue' || r.poop === 'Com sangue').length,
+    noPee: l.filter((r) => r.pee === 'Não fez').length,
+    water: l.filter((r) => r.water === 'Bebeu muito').length,
+    sad: l.filter((r) => /Quieto|Triste|doente/.test(r.mood || '')).length,
+    list: l,
+  };
+}
+function diarioWeekHTML(petId) {
+  const w = diarioWeek(petId);
+  const parts = [w.vomit && `🤮 ${w.vomit} vômito(s)`, w.loose && `💩 ${w.loose}x cocô mole/diarreia`, w.lowEat && `🍽️ ${w.lowEat} dia(s) comendo pouco ou nada`,
+    w.noPee && `💛 ${w.noPee}x sem xixi`, w.blood && `🩸 ${w.blood}x com sangue`, w.water && `💧 ${w.water}x bebendo muito`, w.sad && `😴 ${w.sad}x quieto/triste`].filter(Boolean);
+  return `<div class="card"><b>Últimos 7 dias</b> · ${w.n} anotação(ões)<div class="small" style="margin-top:6px">${parts.length ? parts.join(' · ') : (w.n ? 'Tudo normal ✓' : '<span class="muted">Nada anotado ainda.</span>')}</div></div>`;
+}
+
+/* ================= Alertas inteligentes ================= */
+function smartAlerts(petId) {
+  const out = [];
+  for (const p of state.pets) {
+    if (petId && p.id !== petId) continue;
+    const w = diarioWeek(p.id);
+    const recent = (days) => w.list.filter((r) => r.date >= addDays(today(), -days));
+    if (w.vomit >= 2) out.push({ pet: p, level: w.vomit >= 3 ? 'bad' : 'warn', icon: '🤮', text: `${p.name} vomitou ${w.vomit} vezes em 7 dias` });
+    if (w.loose >= 2) out.push({ pet: p, level: 'warn', icon: '💩', text: `${p.name} teve cocô mole ou diarreia ${w.loose} vezes em 7 dias` });
+    if (recent(2).some((r) => r.pee === 'Com sangue' || r.poop === 'Com sangue')) out.push({ pet: p, level: 'bad', icon: '🩸', text: `${p.name} teve sangue no xixi ou cocô. Fale com o veterinário` });
+    if (recent(1).some((r) => r.pee === 'Não fez')) out.push({ pet: p, level: 'bad', icon: '💛', text: isCat(p) ? `${p.name} sem fazer xixi: em gatos isso pode ser urgente` : `${p.name} sem fazer xixi. Fique de olho` });
+    if (recent(1).some((r) => r.appetite === 'Não comeu')) out.push({ pet: p, level: isCat(p) ? 'bad' : 'warn', icon: '🍽️', text: isCat(p) ? `${p.name} não comeu. Gato mais de 24 h sem comer precisa de veterinário` : `${p.name} não comeu` });
+    else if (w.lowEat >= 3) out.push({ pet: p, level: 'warn', icon: '🍽️', text: `${p.name} comeu pouco em ${w.lowEat} dias da semana` });
+    if (recent(2).some((r) => /doente/.test(r.mood || ''))) out.push({ pet: p, level: 'warn', icon: '🤒', text: `${p.name} parecia doente nos últimos dias` });
+    // peso
+    const ws = recsOf(p.id, 'peso').filter((r) => r.kg);
+    if (ws.length >= 2) {
+      const [a, b] = ws; const d = (a.kg - b.kg) / b.kg;
+      if (Math.abs(d) >= 0.1 && diffDays(a.date, b.date) <= 90) out.push({ pet: p, level: d < 0 ? 'bad' : 'warn', icon: '⚖️', text: `${p.name} ${d < 0 ? 'perdeu' : 'ganhou'} ${Math.abs(Math.round(d * 100))}% do peso desde ${fmtD(b.date)}` });
+    }
+    const ideal = Number(String(p.idealWeight || '').replace(',', '.'));
+    if (ws[0] && ideal > 0 && Math.abs(ws[0].kg - ideal) / ideal > 0.15) out.push({ pet: p, level: 'warn', icon: '⚖️', text: `${p.name} está ${ws[0].kg > ideal ? 'acima' : 'abaixo'} do peso ideal (${String(ws[0].kg).replace('.', ',')} kg, ideal ${String(ideal).replace('.', ',')} kg)` });
+    // doses esquecidas
+    const fg = forgottenDoses(p.id);
+    if (fg.length) out.push({ pet: p, level: 'warn', icon: '💊', text: `${p.name}: ${fg.length} dose(s) de remédio sem marcar (${fg.map((d) => d.r.name + ' ' + d.t).slice(0, 2).join(', ')})` });
+  }
+  return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
+}
+function alertsHTML(list) {
+  if (!list.length) return '';
+  return `<h2>⚠️ Atenção</h2><div class="list">${list.map((a) => `<div class="item alert ${a.level}" data-goalert="${a.pet.id}"><div class="ico">${a.icon}</div>
+    <div class="body"><div class="t">${esc(a.text)}</div></div></div>`).join('')}</div>`;
+}
+
+/* ================= Rotina da casa ================= */
+const houseList = () => state.house || (state.house = []);
+const HOUSE_ICONS = ['🪣', '🔄', '💧', '🧽', '🧃', '🥣', '🛏️', '🐶', '🧹', '🪴', '🧺', '🐾'];
+function houseDefaults() {
+  const l = [['🪣', 'Limpar as caixas de areia', 1], ['🔄', 'Trocar toda a areia e lavar as caixas', 15], ['💧', 'Trocar a água / completar a fonte', 1],
+    ['🧽', 'Lavar a fonte de água', 7], ['🧃', 'Trocar o filtro da fonte', 30], ['🥣', 'Lavar comedouros e potes de água', 2], ['🛏️', 'Lavar caminhas e mantas', 15]];
+  if (state.pets.some((p) => p.species === 'Cachorro')) l.push(['🐶', 'Recolher o cocô do quintal', 1]);
+  return l.map(([icon, name, every]) => ({ id: uid(), icon, name, every, last: null, log: [] }));
+}
+const houseDue = (t) => (t.last ? addDays(t.last, Number(t.every) || 1) : today());
+function houseItem(t) {
+  const due = houseDue(t), d = diffDays(due, today());
+  const badge = d < 0 ? `<span class="badge bad">Atrasado ${-d} dia(s)</span>` : d === 0 ? `<span class="badge warn">Hoje</span>` : `<span class="badge">${relDays(due)}</span>`;
+  return `<div class="item" data-house="${t.id}"><div class="ico c2">${t.icon || '🏠'}</div>
+    <div class="body"><div class="t">${esc(t.name)}</div><div class="s">a cada ${t.every} dia(s)${t.last ? ' · feito em ' + fmtD(t.last) : ' · ainda não marcado'}</div></div>
+    <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-hdone="${t.id}">✓ Feito</button></div></div></div>`;
+}
+function bindHouse(root) {
+  root.querySelectorAll('[data-hdone]').forEach((b) => (b.onclick = async (e) => {
+    e.stopPropagation(); const t = houseList().find((x) => x.id === b.dataset.hdone); if (!t) return;
+    t.last = today(); t.log = [today(), ...(t.log || [])].slice(0, 60); await save(); toast('Feito ✓'); render();
+  }));
+  root.querySelectorAll('[data-house]').forEach((el) => (el.onclick = () => openHouseForm(houseList().find((x) => x.id === el.dataset.house))));
+}
+function renderRotina() {
+  setChrome('Rotina da casa', 'home');
+  const l = houseList().slice().sort((a, b) => houseDue(a).localeCompare(houseDue(b)));
+  if (!l.length) {
+    view.innerHTML = `<div class="empty"><div class="big">🏠</div><p>Tarefas que não são de um pet só: caixas de areia, água da fonte, filtro, potes, caminhas.</p>
+      <div class="row" style="justify-content:center"><button class="btn primary" id="hSug">Usar as sugestões</button><button class="btn" id="hNew">+ Criar tarefa</button></div></div>`;
+    $('#hSug').onclick = async () => { state.house = houseDefaults(); await save(); renderRotina(); toast('Tarefas criadas. Toque em uma para mudar.'); };
+    $('#hNew').onclick = () => openHouseForm();
+    return;
+  }
+  const due = l.filter((t) => houseDue(t) <= today()), later = l.filter((t) => houseDue(t) > today());
+  view.innerHTML = (due.length ? `<h2>Para fazer hoje <span class="badge warn">${due.length}</span></h2><div class="list">${due.map(houseItem).join('')}</div>` : `<p class="muted">Tudo em dia por hoje. 🎉</p>`)
+    + (later.length ? `<h2>Próximas</h2><div class="list">${later.map(houseItem).join('')}</div>` : '')
+    + `<p class="muted small">Toque numa tarefa para mudar o nome, o intervalo ou a última vez que foi feita.</p>`;
+  bindHouse(view);
+  fab(() => openHouseForm(), 'Nova tarefa');
+}
+function openHouseForm(t) {
+  openModal({
+    title: t ? 'Editar tarefa' : '🏠 Nova tarefa da casa',
+    body: `<div class="field"><label>Ícone</label><div class="chips" style="flex-wrap:wrap">${HOUSE_ICONS.map((i) => `<label class="chip ${(t?.icon || '🪣') === i ? 'active' : ''}"><input type="radio" name="icon" value="${i}" ${(t?.icon || '🪣') === i ? 'checked' : ''} hidden>${i}</label>`).join('')}</div></div>
+      ${fieldHTML({ k: 'name', label: 'Tarefa', t: 'text', req: true, ph: 'ex: Limpar as caixas de areia' }, t?.name)}
+      <div class="field-row">${fieldHTML({ k: 'every', label: 'Repetir a cada (dias)', t: 'number', req: true }, t?.every ?? 1)}${fieldHTML({ k: 'last', label: 'Última vez feita', t: 'date' }, t?.last)}</div>
+      ${t?.log?.length ? `<p class="muted small">Últimas vezes: ${t.log.slice(0, 8).map(fmtD).join(', ')}</p>` : ''}`,
+    onOpen: () => bindScopeLike('icon'),
+    onSave: async (fd) => {
+      const data = { icon: fd.get('icon') || '🏠', name: (fd.get('name') || '').trim(), every: Math.max(1, Math.round(num(fd.get('every')) || 1)), last: fd.get('last') || null };
+      if (!data.name) { toast('Dê um nome à tarefa'); return false; }
+      if (t) Object.assign(t, data); else houseList().push({ id: uid(), log: [], ...data });
+      await save(); render();
+    },
+    onDelete: t ? async () => { state.house = houseList().filter((x) => x !== t); await save(); render(); } : null,
+  });
+}
+function bindScopeLike(name) {
+  const radios = [...document.querySelectorAll(`#modalBody input[name="${name}"]`)];
+  const sync = () => radios.forEach((r) => r.parentElement.classList.toggle('active', r.checked));
+  radios.forEach((r) => (r.onchange = sync));
+}
+
+/* ================= Aniversários ================= */
+function anniversaries(days = 30) {
+  const out = [];
+  for (const p of state.pets) {
+    for (const [field, kind] of [['birth', 'aniversário'], ['adopted', 'dia que chegou em casa']]) {
+      const base = p[field]; if (!base) continue;
+      const [, m, d] = base.split('-');
+      let y = new Date().getFullYear(); let next = `${y}-${m}-${d}`;
+      if (next < today()) { y++; next = `${y}-${m}-${d}`; }
+      const years = y - Number(base.slice(0, 4));
+      const inDays = diffDays(next, today());
+      if (years >= 1 && inDays <= days) out.push({ p, kind, next, years, inDays });
+    }
+  }
+  return out.sort((a, b) => a.inDays - b.inDays);
+}
+function annivText(a) {
+  const n = `${a.years} ano${a.years > 1 ? 's' : ''}`;
+  return a.kind === 'aniversário' ? `${a.p.name} faz ${n}` : `${n} que ${a.p.name} chegou em casa`;
+}
+
+/* ================= Início ================= */
+function homeTopExtras() {
+  let h = '';
+  const todayA = anniversaries(0);
+  if (todayA.length) h += todayA.map((a) => `<div class="card party">🎉 <b>Hoje: ${esc(annivText(a))}!</b> 🎂</div>`).join('');
+  h += `<div class="quick">
+    <button class="btn" id="qDiario">📓 Diário rápido</button>
+    <button class="btn" id="qRotina">🏠 Rotina da casa</button>
+    <button class="btn" id="goPesos">📈 Peso de todos</button>
+    <button class="btn danger-soft" id="qEmerg">🚨 Emergência</button></div>`;
+  h += alertsHTML(smartAlerts());
+  h += dosesSectionHTML();
+  return h;
+}
+function homeMidExtras() {
+  let h = '';
+  const due = houseList().filter((t) => houseDue(t) <= today());
+  if (due.length) h += `<h2>🏠 Rotina da casa <span class="badge warn">${due.length}</span></h2><div class="list">${due.map(houseItem).join('')}</div>`;
+  const an = anniversaries(30).filter((a) => a.inDays > 0);
+  if (an.length) h += `<h2>🎂 Próximas datas especiais</h2><div class="list">${an.map((a) => `<div class="item" data-pet="${a.p.id}">${avatarHTML(a.p)}
+    <div class="body"><div class="t">${esc(annivText(a))}</div><div class="s">${fmtD(a.next)} · ${relDays(a.next)}</div></div><div class="right">🎂</div></div>`).join('')}</div>`;
+  return h;
+}
+function bindHomeExtras(root = view) {
+  const q = (id) => root.querySelector('#' + id);
+  if (q('qDiario')) q('qDiario').onclick = () => openDiario();
+  if (q('qRotina')) q('qRotina').onclick = () => go('rotina');
+  if (q('qEmerg')) q('qEmerg').onclick = () => go('emergencia');
+  if (q('goPesos')) q('goPesos').onclick = () => go('pesos');
+  if (q('pDiario')) q('pDiario').onclick = () => openDiario(q('pDiario').dataset.pid);
+  bindDoses(root);
+  bindHouse(root);
+  root.querySelectorAll('[data-goalert]').forEach((el) => (el.onclick = () => go('pet/' + el.dataset.goalert + '/diario')));
+  root.querySelectorAll('.item[data-pet]').forEach((el) => (el.onclick = () => go('pet/' + el.dataset.pet + '/foto')));
+}
+function petSummaryExtras(p) {
+  return alertsHTML(smartAlerts(p.id)) + dosesSectionHTML(p.id)
+    + `<div class="row" style="margin:12px 0 4px"><button class="btn sm primary" id="pDiario" data-pid="${p.id}">📓 Anotar no diário</button></div>`;
+}
+function notifyExtras() {
+  const out = smartAlerts().filter((a) => a.level === 'bad').map((a) => '⚠️ ' + a.text);
+  const due = houseList().filter((t) => houseDue(t) < today());
+  if (due.length) out.push(`🏠 ${due.length} tarefa(s) da casa atrasada(s)`);
+  anniversaries(0).forEach((a) => out.push('🎉 ' + annivText(a)));
+  return out;
+}
+
+/* ================= Abas do pet: diário e fotos ================= */
+function petTabHook(id, tab, body) {
+  if (tab === 'diario') {
+    const list = recsOf(id, 'diario');
+    body.innerHTML = alertsHTML(smartAlerts(id)) + diarioWeekHTML(id)
+      + (list.length ? `<div class="list" style="margin-top:12px">${list.map((r) => recordItem(r)).join('')}</div>`
+        : `<div class="empty"><div class="big">📓</div><p>Anote rapidinho como o pet está: se comeu, bebeu, fez xixi e cocô, se vomitou e o humor. O app avisa quando algo se repete.</p></div>`);
+    bindItems(body); bindHomeExtras(body);
+    fab(() => openDiario(id), 'Anotar no diário');
+    return true;
+  }
+  if (tab === 'foto') {
+    const p = petById(id);
+    const list = recsOf(id, 'foto');
+    const files = list.flatMap((r) => recFiles(r).map((fid) => ({ r, fid })));
+    const marcos = list.filter((r) => r.milestone);
+    const info = [];
+    if (p.birth) { const a = anniversaries(400).find((x) => x.p === p && x.kind === 'aniversário'); info.push(`🎂 Nasceu em ${fmtD(p.birth)}${a ? ` · faz ${a.years} ano(s) ${a.inDays ? relDays(a.next) : 'hoje! 🎉'}` : ''}`); }
+    if (p.adopted) info.push(`🏡 Chegou em casa em ${fmtD(p.adopted)} (${age(p.adopted)})`);
+    body.innerHTML = (info.length ? `<div class="card small">${info.join('<br>')}</div>` : `<p class="muted small">Dica: em <b>Editar</b>, coloque a data em que ${esc(p.name)} chegou em casa para lembrar desse dia todo ano.</p>`)
+      + (files.length ? `<div class="gallery">${files.map(({ r, fid }) => `<button class="gthumb" data-gallery="${r.id}"><img data-thumb="${fid}" alt=""><span>${fmtD(r.date)}</span></button>`).join('')}</div>`
+        : `<div class="empty"><div class="big">📸</div><p>Guarde aqui as fotos de ${esc(p.name)} e os momentos especiais: chegada em casa, aniversários, castração, primeira viagem…</p></div>`)
+      + (marcos.length ? `<h2>🏁 Marcos</h2><div class="list timeline">${marcos.map((r) => recordItem(r)).join('')}</div>` : '')
+      + (list.length ? `<h2>Todas as fotos</h2><div class="list">${list.map((r) => recordItem(r)).join('')}</div>` : '');
+    bindItems(body);
+    fab(() => openRecordForm({ type: 'foto', petId: id }), 'Adicionar fotos');
+    return true;
+  }
+  return false;
+}
+
+/* ================= Calendário do mês ================= */
+let calState = { month: '', day: '', pet: '' };
+function calEvents(fromD, toD) {
+  const ev = [];
+  for (const r of state.records) {
+    const pet = petById(r.petId); if (!pet) continue;
+    if (r.date && r.date >= fromD && r.date <= toD && r.type !== 'despesa' && r.type !== 'documento' && r.type !== 'nota')
+      ev.push({ day: r.date, pet, r, label: (r.type === 'evento' ? '' : TYPES[r.type].icon + ' ') + (r.type === 'evento' ? '📅 ' + r.name + (r.time ? ' às ' + r.time : '') : TYPES[r.type].title(r)), done: r.type !== 'evento' });
+    if (r.nextDate && !r.done && r.nextDate >= fromD && r.nextDate <= toD && !((r.type === 'vacina' || r.type === 'cuidado') && doneLater(r)))
+      ev.push({ day: r.nextDate, pet, r, label: '⏰ ' + reminderLabel({ r }), done: false });
+  }
+  for (const p of state.pets) for (const [k, kind] of [['birth', '🎂 Aniversário'], ['adopted', '🏡 Dia que chegou']]) {
+    if (!p[k]) continue;
+    for (let y = Number(fromD.slice(0, 4)); y <= Number(toD.slice(0, 4)); y++) { const d = `${y}${p[k].slice(4)}`; if (d >= fromD && d <= toD && y > Number(p[k].slice(0, 4))) ev.push({ day: d, pet: p, label: `${kind} (${y - Number(p[k].slice(0, 4))} anos)`, done: false, party: true }); }
+  }
+  return ev.filter((e) => !calState.pet || e.pet.id === calState.pet);
+}
+function renderCalendar(box) {
+  const m = calState.month || today().slice(0, 7);
+  const [y, mo] = m.split('-').map(Number);
+  const first = new Date(y, mo - 1, 1), daysIn = new Date(y, mo, 0).getDate();
+  const fromD = `${m}-01`, toD = `${m}-${pad(daysIn)}`;
+  const ev = calEvents(fromD, toD);
+  const byDay = {}; ev.forEach((e) => (byDay[e.day] = byDay[e.day] || []).push(e));
+  const title = first.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  let cells = '';
+  for (let i = 0; i < first.getDay(); i++) cells += '<span></span>';
+  for (let d = 1; d <= daysIn; d++) {
+    const ds = `${m}-${pad(d)}`, l = byDay[ds] || [];
+    const pets = [...new Set(l.map((e) => e.pet))];
+    cells += `<button class="cday ${ds === today() ? 'today' : ''} ${ds === calState.day ? 'sel' : ''} ${l.some((e) => !e.done && ds < today() && !e.party) ? 'late' : ''}" data-cday="${ds}">
+      <span class="n">${d}</span><span class="dots">${pets.slice(0, 4).map(dot).join('')}${pets.length > 4 ? '<b>+</b>' : ''}${l.some((e) => e.party) ? '🎂' : ''}</span></button>`;
+  }
+  const sel = calState.day && calState.day.startsWith(m) ? calState.day : (today().startsWith(m) ? today() : '');
+  const dayList = sel ? (byDay[sel] || []) : [];
+  box.innerHTML = `<div class="calhead"><button class="btn sm" id="cPrev">‹</button><b>${esc(title[0].toUpperCase() + title.slice(1))}</b><button class="btn sm" id="cNext">›</button></div>
+    <div class="chips" style="flex-wrap:wrap;margin:8px 0"><button class="chip ${!calState.pet ? 'active' : ''}" data-cpet="">Todos</button>${state.pets.map((p) =>
+      `<button class="chip ${calState.pet === p.id ? 'active' : ''}" data-cpet="${p.id}">${dot(p)}${esc(p.name)}</button>`).join('')}</div>
+    <div class="cal"><span class="wd">D</span><span class="wd">S</span><span class="wd">T</span><span class="wd">Q</span><span class="wd">Q</span><span class="wd">S</span><span class="wd">S</span>${cells}</div>
+    ${sel ? `<h2>${fmtD(sel)}</h2>` + (dayList.length ? `<div class="list">${dayList.map((e) => `<div class="item ${e.done ? '' : 'pending'}" ${e.r ? `data-rec="${e.r.id}"` : ''}>
+      <div class="ico" style="background:${petHex(e.pet)}22">${petIcon(e.pet)}</div><div class="body"><div class="t">${esc(e.label)}</div>
+      <div class="s">${dot(e.pet)}${esc(e.pet.name)} · ${e.party ? 'data especial' : e.done ? 'registrado' : 'lembrete'}</div></div></div>`).join('')}</div>` : '<p class="muted">Nada neste dia.</p>') : '<p class="muted small">Toque num dia para ver o que tem nele.</p>'}`;
+  const shift = (n) => { const d = new Date(y, mo - 1 + n, 1); calState.month = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; calState.day = ''; renderCalendar(box); };
+  $('#cPrev').onclick = () => shift(-1); $('#cNext').onclick = () => shift(1);
+  box.querySelectorAll('[data-cday]').forEach((b) => (b.onclick = () => { calState.day = b.dataset.cday; renderCalendar(box); }));
+  box.querySelectorAll('[data-cpet]').forEach((b) => (b.onclick = () => { calState.pet = b.dataset.cpet; renderCalendar(box); }));
+  bindItems(box);
+  if (state.pets.length) fab(() => pickPet((pid) => openRecordForm({ type: 'evento', petId: pid, date: sel || today() })), 'Novo compromisso');
+}
+
+/* ================= Emergência ================= */
+const TOX_FOODS = [
+  ['Chocolate e cacau', 'cães e gatos; quanto mais amargo, pior'], ['Café, chá preto e energéticos', 'cafeína'], ['Uva e uva-passa', 'cães: podem causar insuficiência renal'],
+  ['Cebola, alho, cebolinha e alho-poró', 'crus, cozidos ou em pó (inclusive em temperos e papinhas)'], ['Xilitol', 'adoçante de chicletes, balas, bolos diet e pasta de dente humana'],
+  ['Bebida alcoólica', ''], ['Massa crua com fermento', ''], ['Macadâmia', 'cães'], ['Abacate', 'caroço e casca; risco também de engasgo'],
+  ['Ossos cozidos', 'podem lascar e perfurar'], ['Leite e derivados', 'gatos e cães adultos: diarreia'], ['Sal em excesso e salgadinhos', ''], ['Comida muito gordurosa', 'pode causar pancreatite'],
+];
+const TOX_PRODUCTS = [
+  ['Paracetamol', 'muito tóxico para gatos, mesmo em dose pequena'], ['Ibuprofeno, diclofenaco, nimesulida e aspirina', 'nunca dar remédio de gente sem o vet mandar'],
+  ['Antipulgas de cachorro com permetrina', 'NUNCA usar em gato. Evite que os gatos lambam a Amora logo depois da aplicação'],
+  ['Óleos essenciais (melaleuca, eucalipto, citronela…)', 'gatos são muito sensíveis, inclusive em difusor'], ['Água sanitária, desinfetante com fenol/creolina, naftalina', ''],
+  ['Veneno de rato e inseticidas', 'leve a embalagem ao veterinário'], ['Cigarro e nicotina', ''],
+];
+const TOX_PLANTS = [
+  ['Lírios (todos os tipos de Lilium e o lírio-de-um-dia)', 'GATOS: até o pólen e a água do vaso podem causar falência dos rins'], ['Comigo-ninguém-pode', ''], ['Copo-de-leite', ''],
+  ['Costela-de-adão', ''], ['Jiboia', ''], ['Antúrio', ''], ['Lírio-da-paz', 'irrita boca e garganta'], ['Espada-de-são-jorge', ''], ['Azaleia', ''],
+  ['Espirradeira (oleandro)', 'muito tóxica para o coração'], ['Cica / sagu-de-jardim', 'muito tóxica para o fígado'], ['Babosa (aloe)', ''], ['Bulbos de tulipa e narciso', ''],
+  ['Hortênsia', ''], ['Bico-de-papagaio', 'irritação leve'], ['Aspargo-samambaia', ''],
+];
+function renderEmergencia() {
+  setChrome('Emergência', 'home');
+  const cs = state.contacts.filter((c) => c.phone && (c.kind === 'Clínica 24h' || c.kind === 'Veterinário'))
+    .sort((a, b) => (a.kind === 'Clínica 24h' ? -1 : 1) - (b.kind === 'Clínica 24h' ? -1 : 1));
+  const petVets = state.pets.filter((p) => p.vetPhone && !cs.some((c) => digits(c.phone) === digits(p.vetPhone)));
+  const tox = (title, l) => `<details class="card tox"><summary>${title} <span class="badge">${l.length}</span></summary><ul>${l.map(([n, d]) => `<li data-tx="${esc((n + ' ' + d).toLowerCase())}"><b>${esc(n)}</b>${d ? ` · <span class="muted">${esc(d)}</span>` : ''}</li>`).join('')}</ul></details>`;
+  view.innerHTML = `<div class="card emerg"><b>Em emergência, ligue antes de sair</b> para a clínica saber que você está chegando.</div>
+    <h2>📞 Ligar agora</h2>
+    <div class="list">${cs.map((c) => `<div class="item"><div class="ico">${CONTACT_KINDS[c.kind]}</div><div class="body"><div class="t">${esc(c.name)}</div>
+      <div class="s">${esc([c.kind, c.hours, c.address].filter(Boolean).join(' · '))}</div>
+      <div class="row" style="margin-top:8px"><a class="btn sm danger" href="tel:${digits(c.phone)}">📞 Ligar</a><a class="btn sm" href="https://wa.me/${waNumber(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+      ${c.address ? `<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.address)}" target="_blank" rel="noopener">🧭 Ir até lá</a>` : ''}</div></div></div>`).join('')}
+    ${petVets.map((p) => `<div class="item"><div class="ico">🩺</div><div class="body"><div class="t">${esc(p.vet || 'Veterinário')} (de ${esc(p.name)})</div>
+      <div class="row" style="margin-top:8px"><a class="btn sm danger" href="tel:${digits(p.vetPhone)}">📞 Ligar</a></div></div></div>`).join('')}
+    <div class="item"><div class="ico">☎️</div><div class="body"><div class="t">Disque-Intoxicação (Anvisa) · 0800 722 6001</div>
+      <div class="s">Ligação grátis, 24 h. Encaminha para o centro de informação toxicológica (CIATox) da sua região. Para o seu pet, ligue também para o veterinário.</div>
+      <div class="row" style="margin-top:8px"><a class="btn sm" href="tel:08007226001">📞 Ligar</a></div></div></div></div>
+    ${!cs.some((c) => c.kind === 'Clínica 24h') ? `<div class="row" style="margin-top:8px"><button class="btn sm primary" id="eAdd">+ Cadastrar minha clínica 24h</button></div>` : ''}
+    <div class="row" style="margin-top:8px"><a class="btn" href="https://www.google.com/maps/search/cl%C3%ADnica+veterin%C3%A1ria+24+horas" target="_blank" rel="noopener">🔎 Clínica 24h perto de mim</a></div>
+
+    <h2>🚑 Vá ao veterinário já se…</h2>
+    <div class="card"><ul class="tight">
+      <li>Dificuldade para respirar, respiração pela boca (em gato) ou língua roxa</li>
+      <li>Convulsão, desmaio ou fraqueza muito forte</li>
+      <li><b>Gato fazendo força na caixa de areia sem sair xixi</b> (principalmente machos)</li>
+      <li>Vômitos ou diarreia que não param, ou com sangue</li>
+      <li>Gato mais de 24 h sem comer</li>
+      <li>Barriga inchada e dura, com tentativa de vomitar sem sair nada (cães)</li>
+      <li>Atropelamento, queda, mordida ou sangramento que não para</li>
+      <li>Comeu algo tóxico (veja as listas abaixo)</li>
+      <li>Olho machucado, muito vermelho ou fechado</li></ul></div>
+    <h2>🧯 Enquanto isso</h2>
+    <div class="card"><ul class="tight">
+      <li><b>Não provoque vômito</b> sem orientação do veterinário</li>
+      <li>Não dê remédio de gente</li>
+      <li>Leve a embalagem do que ele comeu ou do produto</li>
+      <li>Transporte em caixa de transporte ou enrolado numa toalha, com calma</li>
+      <li>Use o botão 🩺 <b>Vou ao vet</b> na tela do pet para mostrar o histórico</li></ul></div>
+
+    <h2>☠️ Tóxicos para cães e gatos</h2>
+    <input type="search" id="txs" placeholder="Procurar (ex: chocolate, lírio, paracetamol)" class="search">
+    ${tox('🍫 Alimentos', TOX_FOODS)}${tox('💊 Remédios e produtos', TOX_PRODUCTS)}${tox('🪴 Plantas', TOX_PLANTS)}
+    <p class="muted small">Lista de referência, não substitui o veterinário. Se tiver dúvida se algo é tóxico, ligue para ele.</p>`;
+  const ea = $('#eAdd'); if (ea) ea.onclick = () => { openContactForm(); setTimeout(() => { const k = $('#f_kind'); if (k) k.value = 'Clínica 24h'; const h = $('#f_hours'); if (h) h.value = '24 horas'; }, 0); };
+  $('#txs').oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    view.querySelectorAll('details.tox').forEach((d) => {
+      let any = false;
+      d.querySelectorAll('li').forEach((li) => { const ok = !q || li.dataset.tx.normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q); li.hidden = !ok; any ||= ok; });
+      d.open = !!q && any; d.hidden = !!q && !any;
+    });
+  };
+}
+
+/* ================= Vou ao vet ================= */
+function renderVet(id) {
+  const p = petById(id);
+  setChrome('Vou ao vet', 'pet/' + id);
+  const ws = recsOf(id, 'peso').filter((r) => r.kg);
+  const meds = recsOf(id, 'remedio').filter((r) => medActiveOn(r, today()));
+  const cond = recsOf(id, 'saude').filter((r) => r.kind === 'Doença' || r.kind === 'Alergia');
+  const from6 = addDays(today(), -180);
+  const health = recsOf(id, 'saude').filter((r) => r.date >= from6 && !(r.kind === 'Doença' || r.kind === 'Alergia'));
+  const w14 = diarioWeek(id, 14);
+  const abn = w14.list.filter((r) => diarioTitle(r) !== 'Tudo normal ✓' && !/^Tudo normal/.test(diarioTitle(r))).sort((a, b) => b.date.localeCompare(a.date));
+  const vac = recsOf(id, 'vacina');
+  const lastBy = (kind) => recsOf(id, 'cuidado').find((r) => r.kind === kind);
+  const food = recsOf(id, 'alimentacao')[0];
+  const al = smartAlerts(id);
+  const castr = p.neutered ? 'castrado(a)' : p.neutered === false ? 'não castrado(a)' : '';
+  const L = [];
+  L.push(`🩺 Resumo para a consulta · ${p.name} · ${fmtD(today())}`);
+  L.push([p.species, p.breed, p.sex, p.birth && age(p.birth), castr].filter(Boolean).join(' · '));
+  if (ws[0]) L.push(`Peso: ${String(ws[0].kg).replace('.', ',')} kg em ${fmtD(ws[0].date)}${ws[1] ? ` (antes: ${String(ws[1].kg).replace('.', ',')} kg em ${fmtD(ws[1].date)})` : ''}`);
+  if (al.length) L.push('', '⚠️ Atenção:', ...al.map((a) => '• ' + a.text));
+  const sec = [];
+  sec.push(['📓 Diário dos últimos 14 dias', w14.n ? [
+    [w14.vomit && `${w14.vomit} vômito(s)`, w14.loose && `${w14.loose}x cocô mole/diarreia`, w14.lowEat && `${w14.lowEat} dia(s) comendo pouco ou nada`, w14.noPee && `${w14.noPee}x sem xixi`, w14.blood && `${w14.blood}x com sangue`, w14.water && `${w14.water}x bebendo muito`, w14.sad && `${w14.sad}x quieto/triste`].filter(Boolean).join(', ') || 'Sem alterações anotadas',
+    ...abn.slice(0, 12).map((r) => `${fmtD(r.date)}${r.time ? ' ' + r.time : ''}: ${diarioTitle(r)}${r.notes ? ' (' + r.notes + ')' : ''}`)] : ['Nada anotado no diário']]);
+  sec.push(['💊 Remédios em uso', meds.length ? meds.map((r) => { const a = adherence(r); return `${r.name}${r.dose ? ' · ' + r.dose : ''}${r.freq ? ' · ' + r.freq : ''} · desde ${fmtD(r.date)}${a.tot ? ` · tomou ${a.ok} de ${a.tot} doses nos últimos 7 dias` : ''}`; }) : ['Nenhum']]);
+  if (cond.length) sec.push(['🤧 Doenças e alergias', cond.map((r) => `${r.kind}: ${r.name}${r.notes ? ' (' + r.notes + ')' : ''}`)]);
+  sec.push(['🩺 Consultas, exames e sintomas (6 meses)', health.length ? health.map((r) => `${fmtD(r.date)} · ${r.kind}: ${r.name}${r.vet ? ' · ' + r.vet : ''}${r.notes ? ' (' + r.notes + ')' : ''}`) : ['Nenhum registro']]);
+  const vacLines = []; const seen = new Set();
+  for (const r of vac) { const k = (r.name || '').toLowerCase(); if (seen.has(k)) continue; seen.add(k); vacLines.push(`${r.name}: última em ${fmtD(r.date)}${r.nextDate ? `, próxima ${fmtD(r.nextDate)}${r.nextDate < today() ? ' (ATRASADA)' : ''}` : ''}`); }
+  sec.push(['💉 Vacinas', vacLines.length ? vacLines : ['Nenhuma registrada']]);
+  const vm = lastBy('Vermífugo'), ap = lastBy('Antipulgas / carrapatos');
+  sec.push(['🪱 Vermífugo e antipulgas', [vm ? `Vermífugo: ${fmtD(vm.date)}${vm.name ? ' (' + vm.name + ')' : ''}` : 'Vermífugo: sem registro', ap ? `Antipulgas: ${fmtD(ap.date)}${ap.name ? ' (' + ap.name + ')' : ''}` : 'Antipulgas: sem registro']]);
+  if (food) sec.push(['🥣 Alimentação', [[food.brand, food.flavor, food.kind, food.amount].filter(Boolean).join(' · ')]]);
+  const qs = p.vetQuestions || '';
+  view.innerHTML = `<div class="carteira">
+    <div class="ch"><div class="ct-title">🩺 Resumo para a consulta</div><div class="small">${esc(p.name)} · ${fmtD(today())}</div></div>
+    <div class="cp">${avatarHTML(p, 'lg')}<div><h2>${esc(p.name)}</h2><div class="small muted">${esc(L[1])}</div>${ws[0] ? `<div class="small">${esc(L[2])}</div>` : ''}</div></div>
+    ${al.length ? `<h3>⚠️ Atenção</h3><ul class="tight">${al.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ul>` : ''}
+    ${sec.map(([t, ls]) => `<h3>${t}</h3><ul class="tight">${ls.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
+    <h3>❓ Perguntas para o veterinário</h3>
+    <div style="padding:0 18px"><textarea id="vq" rows="4" placeholder="Anote aqui o que quer perguntar na consulta" style="width:100%">${esc(qs)}</textarea><div class="printonly" style="white-space:pre-line">${esc(qs)}</div></div>
+  </div>
+  <div class="quick noprint" style="margin-top:14px"><button class="btn primary" id="vShare">📤 Enviar resumo</button><button class="btn" id="vPrint">📄 PDF / imprimir</button>
+    <button class="btn" id="vEvent">📅 Marcar consulta</button><button class="btn" id="vAfter">📝 Registrar a consulta</button></div>
+  <p class="muted small noprint">Mostre esta tela na consulta ou envie pelo WhatsApp. Depois, registre o que o veterinário disse em "Registrar a consulta".</p>`;
+  let t; $('#vq').oninput = (e) => { clearTimeout(t); t = setTimeout(async () => { p.vetQuestions = e.target.value; await save(); }, 600); };
+  const text = () => {
+    const out = [...L];
+    for (const [ti, ls] of sec) out.push('', ti, ...ls.map((x) => '• ' + x));
+    if ((p.vetQuestions || '').trim()) out.push('', '❓ Perguntas', p.vetQuestions.trim());
+    return out.join('\n');
+  };
+  $('#vShare').onclick = async () => {
+    const tx = text();
+    try { if (navigator.share) { await navigator.share({ title: 'Resumo ' + p.name, text: tx }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(tx); toast('Resumo copiado. É só colar no WhatsApp'); } catch { window.open('https://wa.me/?text=' + encodeURIComponent(tx), '_blank'); }
+  };
+  $('#vPrint').onclick = () => { const o = document.title; document.title = `Resumo vet ${p.name} ${today()}`; window.print(); setTimeout(() => (document.title = o), 1000); };
+  $('#vEvent').onclick = () => openRecordForm({ type: 'evento', petId: id, name: 'Consulta veterinária' });
+  $('#vAfter').onclick = () => openRecordForm({ type: 'saude', petId: id, kind: 'Consulta', name: 'Consulta', date: today(), vet: p.vet || null });
+}
+
+/* ================= Cartaz de pet perdido ================= */
+function lostWaLink(p, phone) {
+  const d = digits(phone); if (d.length < 10) return '';
+  const msg = `Olá! Vi o cartaz e acho que encontrei ${p.sex === 'Fêmea' ? 'a' : 'o'} ${p.name}.`;
+  return `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(msg)}`;
+}
+function qrMatrix(text) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); return { n, dark: (r, c) => q.isDark(r, c) };
+}
+async function lostCanvas(p, L) {
+  const W = 1240, H = 1754, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const font = (w, sz) => (g.font = `${w} ${sz}px Nunito, system-ui, sans-serif`);
+  const center = (t, y) => { g.textAlign = 'center'; g.fillText(t, W / 2, y); g.textAlign = 'left'; };
+  const wrap = (t, x, y, maxW, lh, maxLines = 3) => {
+    const words = String(t).split(/\s+/); let line = '', n = 0;
+    for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > maxW && line) { g.fillText(line, x, y); y += lh; line = w; if (++n >= maxLines - 1) { } } else line = test; }
+    if (line) { g.fillText(line, x, y); y += lh; } return y;
+  };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#d62f4b'; g.fillRect(0, 0, W, 230);
+  g.fillStyle = '#ffffff'; font(900, 120); center('PROCURA-SE', 150);
+  const fem = p.sex === 'Fêmea';
+  const sp = { Gato: fem ? 'GATA' : 'GATO', Cachorro: fem ? 'CACHORRA' : 'CACHORRO' }[p.species] || 'PET';
+  font(700, 42); center(`${sp} PERDID${fem ? 'A' : 'O'}`, 205);
+  // foto
+  const ph = { x: 120, y: 270, w: 1000, h: 760 };
+  g.fillStyle = '#f3e6ea'; g.beginPath(); g.roundRect(ph.x, ph.y, ph.w, ph.h, 30); g.fill();
+  const src = L.photo || p.photo;
+  if (src) {
+    const img = new Image(); img.src = src; await img.decode().catch(() => {});
+    if (img.width) { g.save(); g.beginPath(); g.roundRect(ph.x, ph.y, ph.w, ph.h, 30); g.clip(); const k = Math.max(ph.w / img.width, ph.h / img.height);
+      g.drawImage(img, ph.x + (ph.w - img.width * k) / 2, ph.y + (ph.h - img.height * k) / 2, img.width * k, img.height * k); g.restore(); }
+  } else { font(400, 300); center(petIcon(p), ph.y + 500); }
+  let y = ph.y + ph.h + 110;
+  g.fillStyle = '#2b1b24'; font(900, 110); center(p.name.toUpperCase(), y); y += 70;
+  g.fillStyle = '#4a3a43'; font(600, 40);
+  const desc = [p.species, p.breed, p.sex, p.color, p.birth && age(p.birth)].filter(Boolean).join(' · ');
+  center(desc, y); y += 60;
+  font(500, 36);
+  if (L.details) { g.textAlign = 'center'; const words = L.details; g.textAlign = 'left';
+    const lines = []; let line = ''; for (const w of words.split(/\s+/)) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > 1000 && line) { lines.push(line); line = w; } else line = t; } if (line) lines.push(line);
+    lines.slice(0, 3).forEach((ln) => { center(ln, y); y += 48; }); y += 10; }
+  if (L.place || L.date) { g.fillStyle = '#d62f4b'; font(800, 38); center(`Visto por último${L.place ? ' em ' + L.place : ''}${L.date ? ' · ' + fmtD(L.date) : ''}`, y); y += 60; }
+  if (L.reward) { g.fillStyle = '#2b1b24'; font(900, 46); center('RECOMPENSA' + (L.reward.trim() && !/^sim$/i.test(L.reward.trim()) ? ': ' + L.reward : ''), y); y += 60; }
+  // rodapé com contato + QR
+  const fy = H - 330;
+  g.fillStyle = '#ffe5ec'; g.fillRect(0, fy, W, 330);
+  g.fillStyle = '#2b1b24'; font(800, 44); g.fillText('Se encontrar, me avise:', 80, fy + 90);
+  font(900, 84); g.fillText(L.phone || '', 80, fy + 190);
+  font(600, 30); g.fillStyle = '#6b2f4e'; g.fillText('Ligue ou chame no WhatsApp. Aponte a', 80, fy + 250); g.fillText('câmera para o código ao lado →', 80, fy + 290);
+  const link = lostWaLink(p, L.phone);
+  if (link) {
+    const { n, dark } = qrMatrix(link); const size = 270, cell = size / (n + 8), qx = W - size - 60, qy = fy + 30;
+    g.fillStyle = '#fff'; g.fillRect(qx, qy, size, size); g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (dark(r, cc)) g.fillRect(qx + (cc + 4) * cell, qy + (r + 4) * cell, Math.ceil(cell), Math.ceil(cell));
+  }
+  return c;
+}
+function renderPerdido(id) {
+  const p = petById(id);
+  setChrome('Pet perdido', 'pet/' + id);
+  const L = p.lost || (p.lost = {});
+  if (!L.details) L.details = [p.neutered ? 'castrad' + (p.sex === 'Fêmea' ? 'a' : 'o') : '', p.chip ? 'tem microchip' : ''].filter(Boolean).join(', ');
+  view.innerHTML = `<p class="muted small noprint">Preencha e gere o cartaz para imprimir ou mandar nos grupos do bairro. O código QR abre o WhatsApp com o seu número.</p>
+    <div class="card noprint stack">
+      ${!p.photo ? `<p class="small" style="margin:0">⚠️ ${esc(p.name)} ainda não tem foto. Coloque uma em <b>Editar</b> na tela do pet, ou escolha aqui:</p>` : ''}
+      <label class="btn sm">📷 ${p.photo ? 'Usar outra foto no cartaz' : 'Escolher foto'}<input type="file" accept="image/*" id="lPhoto" hidden></label>
+      ${fieldHTML({ k: 'place', label: 'Visto pela última vez em (bairro, rua)', t: 'text', ph: 'ex: Rua das Flores, Vila Nova' }, L.place)}
+      <div class="field-row">${fieldHTML({ k: 'date', label: 'Data', t: 'date' }, L.date || today())}${fieldHTML({ k: 'phone', label: 'Telefone / WhatsApp', t: 'tel', ph: '(11) 91234-5678' }, L.phone || state.settings.ownerPhone)}</div>
+      ${fieldHTML({ k: 'details', label: 'Características (cor, coleira, jeito)', t: 'textarea' }, L.details)}
+      ${fieldHTML({ k: 'reward', label: 'Recompensa (opcional)', t: 'text', ph: 'ex: Sim, ou R$ 200' }, L.reward)}
+      <button class="btn primary" id="lMake">🖼️ Gerar cartaz</button>
+    </div>
+    <div id="lOut"></div>`;
+  let photo = null;
+  $('#lPhoto').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; photo = await resizeImage(f, 1400, 0.85); toast('Foto escolhida'); };
+  $('#lMake').onclick = async () => {
+    for (const k of ['place', 'date', 'phone', 'details', 'reward']) L[k] = ($('#f_' + k)?.value || '').trim();
+    if (digits(L.phone).length < 10) { toast('Coloque o telefone com DDD'); return; }
+    state.settings.ownerPhone = L.phone; await save();
+    await document.fonts?.ready;
+    const c = await lostCanvas(p, { ...L, photo });
+    const url = c.toDataURL('image/jpeg', 0.9);
+    $('#lOut').innerHTML = `<img src="${url}" class="poster" alt="Cartaz">
+      <div class="quick noprint" style="margin-top:12px"><button class="btn primary" id="lShare">📤 Compartilhar</button><button class="btn" id="lPrint">🖨️ Imprimir / PDF</button></div>
+      <p class="muted small noprint">Dica: além do cartaz, avise o microchip/clínica, os grupos de WhatsApp e Facebook do bairro e os pet shops por perto.</p>`;
+    const name = `procura-se-${p.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-')}.jpg`;
+    $('#lShare').onclick = async () => {
+      const blob = await (await fetch(url)).blob(); const file = new File([blob], name, { type: 'image/jpeg' });
+      try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Procura-se ' + p.name }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+      download(name, blob);
+    };
+    $('#lPrint').onclick = () => { document.body.classList.add('print-poster'); window.print(); setTimeout(() => document.body.classList.remove('print-poster'), 1000); };
+    $('#lOut').scrollIntoView({ behavior: 'smooth' });
+  };
+}
+
+/* ================= Rotas ================= */
+const EXTRA_ROUTES = {
+  emergencia: () => renderEmergencia(),
+  rotina: () => renderRotina(),
+  vet: (id) => (petById(id) ? renderVet(id) : false),
+  perdido: (id) => (petById(id) ? renderPerdido(id) : false),
+};
