@@ -168,6 +168,28 @@ const TYPES = {
 const KIND_ICON = { Vermífugo: '🪱', 'Antipulgas / carrapatos': '🐜', Banho: '🛁', Tosa: '✂️', Unhas: '💅', Dentes: '🦷', Ouvidos: '👂',
   Consulta: '🩺', Exame: '🧪', Doença: '🤒', Alergia: '🤧', Sintoma: '⚠️', Cirurgia: '🏥', Internação: '🏥' };
 const recIcon = (r) => KIND_ICON[r.kind] || TYPES[r.type].icon;
+/* Gastos que não são de um pet só (ração de gato, areia…): ficam sem pet, com um "para quem" */
+const SCOPES = { geral: '🏠 Geral (casa toda)', gatos: '🐱 Todos os gatos', caes: '🐶 Todos os cães' };
+const scopeLabel = (r) => SCOPES[r.scope] || '🏠 Geral';
+const whoLabel = (r) => petById(r.petId)?.name || scopeLabel(r);
+function scopeOptions() {
+  const o = { geral: SCOPES.geral };
+  if (state.pets.some((p) => p.species === 'Gato')) o.gatos = SCOPES.gatos;
+  if (state.pets.some((p) => p.species === 'Cachorro')) o.caes = SCOPES.caes;
+  return o;
+}
+function scopeChipsHTML(selected, withPets) {
+  const opts = Object.entries(scopeOptions());
+  if (withPets) opts.push(['pets', '🐾 Pets específicos']);
+  return `<div class="field"><label>Para quem é esse gasto?</label><div class="chips" style="flex-wrap:wrap">${opts.map(([k, l]) =>
+    `<label class="chip ${k === selected ? 'active' : ''}"><input type="radio" name="scope" value="${k}" ${k === selected ? 'checked' : ''} hidden>${l}</label>`).join('')}</div></div>`;
+}
+function bindScopeChips(onChange) {
+  const radios = [...document.querySelectorAll('#modalBody input[name="scope"]')];
+  const sync = () => { radios.forEach((r) => r.parentElement.classList.toggle('active', r.checked)); onChange && onChange(radios.find((r) => r.checked)?.value); };
+  radios.forEach((r) => (r.onchange = sync));
+  sync();
+}
 const finCategory = (r) => (r.type === 'despesa' ? r.category : TYPES[r.type]?.finCat || 'Outros');
 
 const petById = (id) => state.pets.find((p) => p.id === id);
@@ -452,7 +474,8 @@ function renderGastos() {
   const now = new Date();
   const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, y = String(now.getFullYear());
   const inPeriod = (d) => gastosFilter.period === 'mes' ? (d || '').startsWith(ym) : gastosFilter.period === 'ano' ? (d || '').startsWith(y) : true;
-  const recs = state.records.filter((r) => Number(r.cost) > 0 && petById(r.petId) && inPeriod(r.date) && (!gastosFilter.pet || r.petId === gastosFilter.pet))
+  const okPet = (r) => !gastosFilter.pet || (gastosFilter.pet === '__geral' ? !petById(r.petId) : r.petId === gastosFilter.pet);
+  const recs = state.records.filter((r) => Number(r.cost) > 0 && (petById(r.petId) || (r.type === 'despesa' && !r.petId)) && inPeriod(r.date) && okPet(r))
     .sort((a, b) => b.date.localeCompare(a.date));
   const total = recs.reduce((s, r) => s + Number(r.cost), 0);
   const byCat = {}; recs.forEach((r) => { const c = finCategory(r); byCat[c] = (byCat[c] || 0) + Number(r.cost); });
@@ -464,15 +487,16 @@ function renderGastos() {
   let h = `<div class="chips">${[['mes', 'Este mês'], ['ano', 'Este ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${gastosFilter.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
     <span style="width:8px"></span>
     <button class="chip ${!gastosFilter.pet ? 'active' : ''}" data-gpet="">Todos</button>
+    <button class="chip ${gastosFilter.pet === '__geral' ? 'active' : ''}" data-gpet="__geral">🏠 Gerais</button>
     ${state.pets.map((p) => `<button class="chip ${gastosFilter.pet === p.id ? 'active' : ''}" data-gpet="${p.id}">${petIcon(p)} ${esc(p.name)}</button>`).join('')}</div>`;
+  if (gastosFilter.pet && gastosFilter.pet !== '__geral') h += `<p class="muted small">Mostrando só os gastos deste pet. Os gastos gerais (ração, areia da casa toda…) ficam em "🏠 Gerais".</p>`;
   h += `<div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${money(total)}</div><div class="l">Total</div></div>
     <div class="stat"><div class="v">${money(total / months)}</div><div class="l">Média por mês com gasto</div></div>
     <div class="stat"><div class="v">${recs.length}</div><div class="l">Lançamentos</div></div></div>`;
   if (cats.length) h += `<h2>Por categoria</h2><div class="card">${cats.map(([c, v]) => `<div class="bar-row"><span>${esc(c)}</span><div><div class="bar" style="width:${(v / max) * 100}%"></div></div><span style="text-align:right">${money(v)}</span></div>`).join('')}</div>`;
   h += `<h2>Lançamentos</h2>` + (recs.length ? `<div class="list">${recs.map((r) => {
-    const p = petById(r.petId);
-    return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
-      <div class="s">${esc(p.name)} · ${esc(finCategory(r))} · ${fmtD(r.date)}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`;
+ return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
+      <div class="s">${esc(whoLabel(r))} · ${esc(finCategory(r))} · ${fmtD(r.date)}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`;
   }).join('')}</div>` : `<p class="muted">Nenhum gasto no período.</p>`);
   h += `<div class="row" style="margin-top:14px"><button class="btn sm" id="csv">⬇️ Exportar planilha (CSV)</button></div>`;
   view.innerHTML = h;
@@ -480,7 +504,7 @@ function renderGastos() {
   view.querySelectorAll('[data-gpet]').forEach((b) => (b.onclick = () => { gastosFilter.pet = b.dataset.gpet; renderGastos(); }));
   $('#csv').onclick = () => exportCSV(recs);
   bindItems();
-  if (state.pets.length) fab(() => pickPet((pid) => openRecordForm({ type: 'despesa', petId: pid })), 'Novo gasto');
+  if (state.pets.length) fab(() => openRecordForm({ type: 'despesa', petId: null }), 'Novo gasto');
 }
 
 function renderConfig() {
@@ -650,23 +674,18 @@ function openRestock(it) {
     body: `<p class="muted small" style="margin-top:0">Agora resta ~${esc(st.leftLabel)}.</p>
       ${fieldHTML({ k: 'add', label: `Quanto comprou (${it.unit})`, t: 'number', req: true }, '')}
       ${fieldHTML({ k: 'cost', label: 'Quanto pagou (R$) — opcional, entra nos Gastos', t: 'money' }, '')}
-      ${state.pets.length > 1 ? `<div class="field"><label>Dividir o gasto entre</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) => {
-        const on = it.kind === 'Areia' ? p.species === 'Gato' : true;
-        return `<label class="chip ${on ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${on ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`; }).join('')}</div></div>` : ''}`,
-    onOpen: () => document.querySelectorAll('#modalBody input[name="pets"]').forEach((b) => (b.onchange = () => b.parentElement.classList.toggle('active', b.checked))),
+      ${scopeChipsHTML(it.scope || (scopeOptions().gatos && (it.kind === 'Areia' || /gat/i.test(it.name)) ? 'gatos' : 'geral'), false)}`,
+    onOpen: () => bindScopeChips(),
     onSave: async (fd) => {
       const add = num(fd.get('add')); const cost = num(fd.get('cost'));
       if (add == null || isNaN(add) || add <= 0) { toast('Informe quanto comprou'); return false; }
       if (cost != null && isNaN(cost)) { toast('Valor inválido'); return false; }
       it.qty = Math.round((st.left + add) * 100) / 100; it.updated = today();
-      const petIds = state.pets.length > 1 ? fd.getAll('pets') : state.pets.map((p) => p.id);
-      if (cost > 0 && !petIds.length) { toast('Marque pelo menos um pet para o gasto'); return false; }
-      if (cost > 0 && petIds.length) {
+      const scope = fd.get('scope') || 'geral';
+      it.scope = scope;
+      if (cost > 0) {
         const cat = /Ração|Petisco/.test(it.kind) ? 'Ração e petiscos' : it.kind === 'Medicamento' ? 'Medicamentos' : it.kind === 'Areia' || it.kind === 'Tapete higiênico' ? 'Banho e higiene' : 'Outros';
-        // o gasto é dividido igualmente entre os pets, para o total por pet ficar certo
-        const each = Math.round((cost / petIds.length) * 100) / 100;
-        petIds.forEach((pid) => state.records.push({ id: uid(), type: 'despesa', petId: pid, created: Date.now(), category: cat,
-          name: petIds.length > 1 ? `${it.name} (dividido entre ${petIds.length})` : it.name, date: today(), cost: each, notes: null }));
+        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, date: today(), cost, notes: null });
       }
       await save(); toast('Estoque atualizado'); render();
     },
@@ -778,18 +797,21 @@ function openRecordForm(rec) {
   const pet = petById(rec.petId);
   let body = '';
   const multi = isNew && state.pets.length > 1;
+  const scoped = isNew && rec.type === 'despesa';
+  if (scoped) body += scopeChipsHTML(rec.petId || rec.petIds ? 'pets' : 'geral', true);
   if (multi) {
-    body += `<div class="field"><label>Para quais pets? (pode marcar vários)</label><div class="chips" style="flex-wrap:wrap">
+    body += `<div class="field" id="petsField"><label>Para quais pets? (pode marcar vários)</label><div class="chips" style="flex-wrap:wrap">
       ${state.pets.map((p) => { const on = (rec.petIds || [rec.petId]).includes(p.id); return `<label class="chip ${on ? 'active' : ''}"><input type="checkbox" name="pets" value="${p.id}" ${on ? 'checked' : ''} hidden>${petIcon(p)} ${esc(p.name)}</label>`; }).join('')}
       <button type="button" class="chip" id="allPets">Todos</button></div></div>`;
   }
   body += fieldsHTML(T.fields, rec);
   if (!isNew && rec.nextDate && rec.type !== 'evento') body += `<label class="check"><input type="checkbox" name="done" ${rec.done ? 'checked' : ''}> Lembrete concluído</label>`;
   openModal({
-    title: `${T.icon} ${isNew ? 'Novo registro' : 'Editar'}: ${T.label}${pet && !multi ? ' · ' + pet.name : ''}`,
+    title: `${T.icon} ${isNew ? 'Novo registro' : 'Editar'}: ${T.label}${pet && !multi && !scoped ? ' · ' + pet.name : (!isNew && !pet && rec.type === 'despesa' ? ' · ' + scopeLabel(rec) : '')}`,
     body,
     onOpen: () => {
       if (isNew) autoNext(rec);
+      if (scoped) bindScopeChips((v) => { const pf = $('#petsField'); if (pf) pf.style.display = v === 'pets' ? '' : 'none'; });
       if (!multi) return;
       const boxes = [...document.querySelectorAll('#modalBody input[name="pets"]')];
       const sync = () => boxes.forEach((b) => b.parentElement.classList.toggle('active', b.checked));
@@ -797,8 +819,10 @@ function openRecordForm(rec) {
       $('#allPets').onclick = () => { const all = !boxes.every((b) => b.checked); boxes.forEach((b) => (b.checked = all)); sync(); };
     },
     onSave: async (fd) => {
-      const petIds = multi ? fd.getAll('pets') : [rec.petId];
-      if (!petIds.length) { toast('Marque pelo menos um pet'); return false; }
+      const scope = scoped ? fd.get('scope') : null;
+      const general = scope && scope !== 'pets';
+      const petIds = general ? [null] : multi ? fd.getAll('pets') : [rec.petId || state.pets[0]?.id];
+      if (!petIds.length || (!general && !petIds[0])) { toast('Marque pelo menos um pet'); return false; }
       const data = {};
       for (const f of T.fields) {
         if (f.t === 'file') continue;
@@ -816,6 +840,12 @@ function openRecordForm(rec) {
         data.fileId = fileId;
       } else if (rec.type === 'documento' && !rec.fileId && isNew) {
         // documento sem arquivo é permitido (ex.: anotação), segue normal
+      }
+      if (general) data.scope = scope;
+      // gasto marcado para vários pets: o valor é dividido entre eles, para o total não contar em dobro
+      if (isNew && rec.type === 'despesa' && petIds.length > 1 && data.cost) {
+        data.cost = Math.round((data.cost / petIds.length) * 100) / 100;
+        data.notes = [data.notes, `Valor total dividido entre ${petIds.length} pets.`].filter(Boolean).join('\n');
       }
       if (isNew) {
         for (const [i, pid] of petIds.entries()) {
@@ -971,7 +1001,7 @@ async function importData(data) {
   }
 }
 function exportCSV(recs) {
-  const rows = [['Data', 'Pet', 'Categoria', 'Descrição', 'Valor']].concat(recs.map((r) => [fmtD(r.date), petById(r.petId).name, finCategory(r), TYPES[r.type].title(r), String(r.cost).replace('.', ',')]));
+  const rows = [['Data', 'Pet / para quem', 'Categoria', 'Descrição', 'Valor']].concat(recs.map((r) => [fmtD(r.date), whoLabel(r).replace(/^\S+ /, ''), finCategory(r), TYPES[r.type].title(r), String(r.cost).replace('.', ',')]));
   const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   download(`gastos-pets-${today()}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }
