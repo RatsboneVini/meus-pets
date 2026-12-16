@@ -1221,11 +1221,20 @@ function openFoodCalc(p) {
   });
 }
 {
-  const origSummary = petSummaryExtras, origBind = bindHomeExtras, origMid = homeMidExtras;
+  const origSummary = petSummaryExtras, origBind = bindHomeExtras, origAgenda = renderAgenda;
   // eslint-disable-next-line no-global-assign
   petSummaryExtras = (p) => stageCardHTML(p) + origSummary(p);
   // eslint-disable-next-line no-global-assign
-  homeMidExtras = () => origMid() + checkupHomeHTML();
+  // eslint-disable-next-line no-global-assign
+  renderAgenda = () => {
+    origAgenda();
+    if (agendaMode !== 'proximos' && agendaMode) return;
+    const h = checkupHomeHTML(); if (!h) return;
+    view.insertAdjacentHTML('beforeend', `<div id="ckBox">${h}</div>`);
+    const box = $('#ckBox');
+    box.querySelectorAll('[data-pet]').forEach((b) => (b.onclick = () => go('pet/' + b.dataset.pet)));
+    bindCheckups(box);
+  };
   // eslint-disable-next-line no-global-assign
   bindHomeExtras = (root = view) => {
     origBind(root); bindCheckups(root);
