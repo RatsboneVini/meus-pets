@@ -200,3 +200,4 @@ a.btn.primary { color: var(--btn-ink); }
 .thumb.more { background: var(--p2); }
 h2.month { position: sticky; top: 56px; background: var(--bg); padding: 6px 0; z-index: 2; }
 .timeline { border-left: 3px solid var(--p1); padding-left: 10px; margin-left: 6px; }
+.chart.big .lbl { font-size: 13px; }

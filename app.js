@@ -253,6 +253,7 @@ function render() {
   else if (route === 'config') renderConfig();
   else if (route === 'estoque') renderEstoque();
   else if (route === 'contatos') renderContatos();
+  else if (route === 'pesos') renderPesos();
   else renderHome();
   window.scrollTo(0, 0);
 }
@@ -310,7 +311,8 @@ function renderHome() {
       <div class="row" style="justify-content:center"><button class="btn primary" id="addPet">+ Cadastrar pet</button>
       <label class="btn">⬆️ Importar backup<input type="file" id="impHome" accept=".json,application/json" hidden></label></div></div>`;
   } else {
-    let petsHTML = `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2><div class="grid pets">` + state.pets.map((p) => {
+    let petsHTML = `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2>
+      <button class="btn" id="goPesos" style="margin-bottom:10px">📈 Evolução do peso de todos</button><div class="grid pets">` + state.pets.map((p) => {
       const w = recsOf(p.id, 'peso')[0];
       return `<button class="card pet-card ${petColor(p)}" data-pet="${p.id}">${avatarHTML(p)}
         <div><div class="name">${esc(p.name)}</div>
@@ -340,6 +342,7 @@ function renderHome() {
   bindItems();
   bindStock();
   const gb = $('#gBanner'); if (gb) gb.onclick = driveBackupNow;
+  const gp = $('#goPesos'); if (gp) gp.onclick = () => go('pesos');
   fab(() => openPetForm(), 'Cadastrar pet');
 }
 
@@ -385,7 +388,7 @@ function renderPet(id, tab) {
   }
   const list = recsOf(id, tab);
   let top = '';
-  if (tab === 'peso') top = weightChart(list);
+  if (tab === 'peso') top = weightChart(list) + `<button class="btn sm" id="cmpPesos" style="margin-bottom:10px">📈 Comparar com os outros pets</button>`;
   if (tab === 'despesa') {
     const all = state.records.filter((r) => r.petId === id && Number(r.cost) > 0);
     const y = String(new Date().getFullYear());
@@ -396,6 +399,7 @@ function renderPet(id, tab) {
   body.innerHTML = top + (list.length ? `<div class="list">${list.map((r) => recordItem(r)).join('')}</div>`
     : `<div class="empty"><div class="big">${TYPES[tab].icon}</div><p>Nenhum registro de ${TYPES[tab].plural.toLowerCase()} ainda.</p></div>`);
   bindItems(body);
+  const cp = $('#cmpPesos'); if (cp) cp.onclick = () => go('pesos');
   fab(() => openRecordForm({ type: tab, petId: id }), 'Adicionar ' + TYPES[tab].label);
 }
 
@@ -448,6 +452,89 @@ function petSummary(p) {
 
   h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
   return h;
+}
+
+/* ---------- Evolução do peso: vários pets no mesmo gráfico ---------- */
+const LINE_COLORS = ['#d9659a', '#5b9bd5', '#e6a23c', '#4caf7d', '#9b7fd1', '#e0603f', '#2fb3b0', '#b8a019', '#8d6e63', '#3f5fbf', '#a3b84a', '#c04fd0'];
+const pesoUI = { sel: null, period: 'tudo', mode: 'kg' };
+function renderPesos() {
+  setChrome('Evolução do peso', 'home');
+  const withW = state.pets.filter((p) => recsOf(p.id, 'peso').some((r) => r.kg != null && r.date));
+  const color = (p) => LINE_COLORS[state.pets.indexOf(p) % LINE_COLORS.length];
+  if (!withW.length) {
+    view.innerHTML = `<div class="empty"><div class="big">⚖️</div><p>Ainda não há pesagens. Registre o peso na aba ⚖️ Peso de cada pet e a evolução aparece aqui.</p></div>`;
+    return;
+  }
+  if (!pesoUI.sel) {
+    const cats = withW.filter((p) => p.species === 'Gato');
+    pesoUI.sel = new Set((cats.length && cats.length < withW.length ? cats : withW).map((p) => p.id));
+  }
+  const groups = [['todos', '🐾 Todos', withW]];
+  const gatos = withW.filter((p) => p.species === 'Gato'), caes = withW.filter((p) => p.species === 'Cachorro');
+  if (gatos.length && gatos.length < withW.length) groups.push(['gatos', '🐱 Gatos', gatos]);
+  if (caes.length && caes.length < withW.length) groups.push(['caes', '🐶 Cães', caes]);
+  const same = (l) => l.length === pesoUI.sel.size && l.every((p) => pesoUI.sel.has(p.id));
+  const periods = [['3m', '3 meses', 3], ['6m', '6 meses', 6], ['1a', '1 ano', 12], ['tudo', 'Tudo', 0]];
+  const per = periods.find((x) => x[0] === pesoUI.period);
+  let from = '';
+  if (per[2]) { const d = new Date(); d.setMonth(d.getMonth() - per[2]); from = d.toISOString().slice(0, 10); }
+  const series = withW.filter((p) => pesoUI.sel.has(p.id)).map((p) => {
+    const all = recsOf(p.id, 'peso').filter((r) => r.kg != null && r.date).sort((a, b) => a.date.localeCompare(b.date));
+    const pts = all.filter((r) => !from || r.date >= from);
+    return { p, pts, all, color: color(p) };
+  }).filter((s) => s.pts.length);
+  const chips = `<div class="chips">${groups.map(([k, lbl, l]) => `<button class="chip ${same(l) ? 'active' : ''}" data-grp="${k}">${lbl}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:6px;flex-wrap:wrap">${withW.map((p) => `<button class="chip ${pesoUI.sel.has(p.id) ? 'active' : ''}" data-pp="${p.id}"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color(p)};margin-right:6px"></span>${esc(p.name)}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:6px;flex-wrap:wrap">${periods.map(([k, l]) => `<button class="chip ${pesoUI.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
+      <button class="chip ${pesoUI.mode === 'kg' ? 'active' : ''}" data-mode="kg">kg</button><button class="chip ${pesoUI.mode === 'pct' ? 'active' : ''}" data-mode="pct">% de variação</button></div>`;
+  let html = chips;
+  html += series.length ? multiWeightChart(series, pesoUI.mode) : `<p class="muted">Nenhuma pesagem nesse período para os pets escolhidos.</p>`;
+  if (series.length) {
+    html += `<div class="list">${series.map((s) => {
+      const last = s.all[s.all.length - 1], prev = s.all[s.all.length - 2];
+      const dif = prev ? Number(last.kg) - Number(prev.kg) : null;
+      const ideal = Number(s.p.idealWeight) || null;
+      const kg = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+      return `<div class="item" data-gp="${s.p.id}">${avatarHTML(s.p)}
+        <div class="body"><div class="t"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${s.color};margin-right:6px"></span>${esc(s.p.name)} · ${kg(Number(last.kg))} kg</div>
+        <div class="s">última pesagem ${fmtD(last.date)}${dif != null ? ` · ${dif > 0 ? '▲ +' : dif < 0 ? '▼ ' : '= '}${dif ? kg(dif) + ' kg' : 'igual'} desde ${fmtD(prev.date)}` : ''}${ideal ? ` · ideal ${kg(ideal)} kg` : ''}</div></div></div>`;
+    }).join('')}</div>`;
+  }
+  html += `<p class="muted small">Toque nos nomes para mostrar ou esconder cada pet. Em "% de variação" dá para comparar gatos e cães juntos, porque cada linha começa em 0%.</p>`;
+  view.innerHTML = html;
+  view.querySelectorAll('[data-grp]').forEach((b) => (b.onclick = () => { pesoUI.sel = new Set(groups.find((g) => g[0] === b.dataset.grp)[2].map((p) => p.id)); renderPesos(); }));
+  view.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { const id = b.dataset.pp; pesoUI.sel.has(id) ? pesoUI.sel.delete(id) : pesoUI.sel.add(id); renderPesos(); }));
+  view.querySelectorAll('[data-per]').forEach((b) => (b.onclick = () => { pesoUI.period = b.dataset.per; renderPesos(); }));
+  view.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { pesoUI.mode = b.dataset.mode; renderPesos(); }));
+  view.querySelectorAll('[data-gp]').forEach((b) => (b.onclick = () => go('pet/' + b.dataset.gp + '/peso')));
+}
+function multiWeightChart(series, mode) {
+  const W = 420, H = 260, L = 54, R = 10, T = 12, B = 30;
+  const val = (s, r) => mode === 'pct' ? ((Number(r.kg) / Number(s.pts[0].kg)) - 1) * 100 : Number(r.kg);
+  const allX = [], allY = [];
+  series.forEach((s) => s.pts.forEach((r) => { allX.push(parseD(r.date).getTime()); allY.push(val(s, r)); }));
+  let x0 = Math.min(...allX), x1 = Math.max(...allX); if (x0 === x1) { x0 -= 864e5 * 3; x1 += 864e5 * 3; }
+  let y0 = Math.min(...allY), y1 = Math.max(...allY);
+  const padY = Math.max((y1 - y0) * 0.12, mode === 'pct' ? 2 : 0.2); y0 -= padY; y1 += padY;
+  if (mode === 'kg' && y0 < 0) y0 = 0;
+  const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const fmtY = (v) => mode === 'pct' ? (v > 0 ? '+' : '') + Math.round(v) + '%' : v.toFixed(1).replace('.', ',');
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = y0 + ((y1 - y0) * i) / 4;
+    grid += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lbl" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtY(v)}</text>`;
+  }
+  if (mode === 'pct' && y0 < 0 && y1 > 0) grid += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--muted)" stroke-dasharray="4 4"/>`;
+  const lines = series.map((s) => {
+    const xy = s.pts.map((r) => [X(parseD(r.date).getTime()), Y(val(s, r))]);
+    const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
+      xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${s.color}"><title>${esc(s.p.name)} · ${fmtD(s.pts[i].date)}: ${String(s.pts[i].kg).replace('.', ',')} kg</title></circle>`).join('');
+  }).join('');
+  const d0 = new Date(x0), d1 = new Date(x1);
+  const f = (d) => d.toLocaleDateString('pt-BR');
+  return `<div class="card"><svg class="chart big" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução do peso dos pets">${grid}${lines}
+    <text class="lbl" x="${L}" y="${H - 8}">${f(d0)}</text><text class="lbl" x="${W - R}" y="${H - 8}" text-anchor="end">${f(d1)}</text></svg></div>`;
 }
 
 function weightChart(list) {
