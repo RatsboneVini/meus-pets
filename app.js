@@ -464,7 +464,7 @@ function renderPet(id, tab) {
   let top = '';
   if (tab === 'peso') top = weightChart(list) + `<button class="btn sm" id="cmpPesos" style="margin-bottom:10px">📈 Comparar com os outros pets</button>`;
   if (tab === 'despesa') {
-    const all = state.records.filter((r) => r.petId === id && Number(r.cost) > 0);
+    const all = state.records.filter((r) => r.petId === id && Number(r.cost) > 0 && r.date).flatMap(costParts);
     const y = String(new Date().getFullYear());
     top = `<div class="stats"><div class="stat"><div class="v">${money(all.filter((r) => (r.date || '').startsWith(y)).reduce((s, r) => s + Number(r.cost), 0))}</div><div class="l">Gasto em ${y}</div></div>
       <div class="stat"><div class="v">${money(all.reduce((s, r) => s + Number(r.cost), 0))}</div><div class="l">Total registrado</div></div></div>
@@ -487,6 +487,7 @@ function recordItem(r, showWho = false) {
   if (r.nextDate && r.type !== 'evento') sub.push((r.done ? '✓ ' : 'Próx.: ') + fmtD(r.nextDate));
   if (r.vet) sub.push(r.vet);
   if (r.type === 'despesa') sub.push(r.category, r.brand && '🏷️ ' + r.brand, r.liked, r.shop && '🛒 ' + r.shop);
+  if (Number(r.installments) > 1 && Number(r.cost) > 0) sub.push(`${r.installments}x de ${money(Number(r.cost) / Number(r.installments))}`);
   const right = Number(r.cost) > 0 ? money(r.cost) : '';
   return `<div class="item ${r.done ? 'done' : ''}" data-rec="${r.id}">${icoHTML(r)}
     <div class="body"><div class="t">${esc(T.title(r))}</div><div class="s">${esc(sub.filter(Boolean).join(' · '))}</div>
@@ -503,7 +504,7 @@ function petSummary(p) {
   const rem = reminders().filter((x) => x.pet.id === p.id).slice(0, 6);
   const lastVac = recsOf(p.id, 'vacina')[0];
   const y = String(new Date().getFullYear());
-  const spent = state.records.filter((r) => r.petId === p.id && (r.date || '').startsWith(y)).reduce((s, r) => s + (Number(r.cost) || 0), 0);
+  const spent = state.records.filter((r) => r.petId === p.id && Number(r.cost) > 0 && r.date).flatMap(costParts).filter((r) => r.date.startsWith(y)).reduce((s, r) => s + (Number(r.cost) || 0), 0);
   let wDelta = '';
   if (w.length > 1) { const d = w[0].kg - w[1].kg; wDelta = `${d >= 0 ? '+' : ''}${d.toFixed(2).replace('.', ',')} kg`; }
   let h = `<div class="stats">

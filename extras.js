@@ -715,3 +715,12 @@ const EXTRA_ROUTES = {
   vet: (id) => (petById(id) ? renderVet(id) : false),
   perdido: (id) => (petById(id) ? renderPerdido(id) : false),
 };
+
+/* Parcelas em todo registro que tem custo (a 1ª parcela cai no mês do registro) */
+for (const [k, T] of Object.entries(TYPES)) {
+  if (k === 'despesa' || T.fields.some((f) => f.k === 'installments')) continue;
+  const i = T.fields.findIndex((f) => f.k === 'cost');
+  if (i < 0) continue;
+  T.fields[i] = { ...T.fields[i], half: true };
+  T.fields.splice(i + 1, 0, { k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', step: '1', ph: '1', half: true });
+}
