@@ -648,9 +648,10 @@ const STOCK_FIELDS = [
   { k: 'name', label: 'Produto / marca', t: 'text', req: true, half: true },
   { k: 'qty', label: 'Quanto tem agora', t: 'number', req: true, half: true },
   { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
-  { k: 'daily', label: 'Quanto gasta por dia (na mesma unidade)', t: 'number', req: true, ph: 'ex: 0,4' },
-  { k: 'alertDays', label: 'Avisar quando faltar quantos dias?', t: 'number', ph: '7', half: true },
-  { k: 'shop', label: 'Onde compra', t: 'text', half: true },
+  { k: 'daily', label: 'Quanto gasta por dia (opcional: se preencher, o app desconta sozinho)', t: 'number', ph: 'ex: 0,4' },
+  { k: 'alertQty', label: 'Avisar quando restar (quantidade)', t: 'number', ph: 'ex: 2', half: true },
+  { k: 'alertDays', label: 'ou quando faltar (dias)', t: 'number', ph: 'ex: 7', half: true },
+  { k: 'shop', label: 'Onde compra', t: 'text' },
   { k: 'notes', label: 'Observações', t: 'textarea' },
 ];
 function stockStatus(it) {
@@ -658,15 +659,17 @@ function stockStatus(it) {
   const used = daily * Math.max(0, diffDays(today(), it.updated || today()));
   const left = Math.max(0, (Number(it.qty) || 0) - used);
   const days = daily > 0 ? Math.floor(left / daily) : Infinity;
-  const alert = Number(it.alertDays) || 7;
+  const hasQty = it.alertQty != null && it.alertQty !== '', hasDays = it.alertDays != null && it.alertDays !== '';
+  const lowByQty = hasQty && left <= Number(it.alertQty);
+  const lowByDays = daily > 0 && (hasDays ? days <= Number(it.alertDays) : !hasQty && days <= 7);
   const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
-  return { left, days, low: days <= alert, out: left <= 0,
+  return { left, days, low: lowByQty || lowByDays, out: left <= 0,
     leftLabel: `${fmt(left)} ${it.unit}`, endDate: days === Infinity ? '' : addDays(today(), days) };
 }
 function stockItemHTML(it, i = 0) {
   const st = stockStatus(it);
   const pct = Number(it.qty) > 0 ? Math.min(100, (st.left / Number(it.qty)) * 100) : 0;
-  const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}</span>`
+  const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">${st.days === Infinity ? 'Acabando' : `Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}`}</span>`
     : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
   return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
     <div class="body"><div class="t">${esc(it.name)}</div>
@@ -681,9 +684,9 @@ function bindStock(root = view) {
 }
 function renderEstoque() {
   setChrome('Estoque');
-  const items = state.stock.slice().sort((a, b) => stockStatus(a).days - stockStatus(b).days);
+  const items = state.stock.slice().sort((a, b) => { const x = stockStatus(a), y = stockStatus(b); return (y.low - x.low) || ((x.days === y.days ? 0 : x.days - y.days) || 0) || a.name.localeCompare(b.name); });
   view.innerHTML = items.length
-    ? `<p class="muted small" style="margin-top:0">O app desconta sozinho o consumo de cada dia. Quando comprar, toque em "Comprei"; se a conta estiver diferente, toque no item e corrija.</p>
+    ? `<p class="muted small" style="margin-top:0">Se você informou o consumo por dia, o app desconta sozinho. Quando comprar, toque em "Comprei"; para atualizar quanto tem, toque no item.</p>
        <div class="list">${items.map(stockItemHTML).join('')}</div>`
     : `<div class="empty"><div class="big">📦</div><p>Cadastre ração, areia, sachês e o que mais quiser acompanhar. O app avisa quando estiver acabando.</p>
        <button class="btn primary" id="addS">+ Adicionar item</button></div>`;
@@ -692,7 +695,7 @@ function renderEstoque() {
   fab(() => openStockForm(), 'Novo item de estoque');
 }
 function openStockForm(it) {
-  const cur = it ? { ...it, qty: Math.round(stockStatus(it).left * 100) / 100 } : { alertDays: 7 };
+  const cur = it ? { ...it, qty: Math.round(stockStatus(it).left * 100) / 100 } : {};
   openModal({
     title: it ? 'Editar item' : '📦 Novo item de estoque',
     body: fieldsHTML(STOCK_FIELDS, cur),
@@ -703,6 +706,7 @@ function openStockForm(it) {
         if (f.t === 'number') { v = num(v); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
         data[f.k] = v === '' ? null : v;
       }
+      if (data.alertQty == null && data.alertDays == null) data.alertDays = 7;
       data.updated = today();
       if (it) Object.assign(it, data); else state.stock.push({ id: uid(), created: Date.now(), ...data });
       await save(); toast('Estoque salvo'); render();
