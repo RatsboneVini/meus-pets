@@ -646,16 +646,28 @@ const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Are
 const STOCK_FIELDS = [
   { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(STOCK_KINDS), req: true, half: true },
   { k: 'name', label: 'Produto / marca', t: 'text', req: true, half: true },
-  { k: 'qty', label: 'Quanto tem agora', t: 'number', req: true, half: true },
-  { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
-  { k: 'daily', label: 'Quanto gasta por dia (opcional: se preencher, o app desconta sozinho)', t: 'number', ph: 'ex: 0,4' },
+  { k: 'qty', label: 'Quantidade (na data da compra)', t: 'number', req: true, half: true },
+  { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'mL', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
+  { k: 'since', label: 'Data da compra / contagem', t: 'date', req: true },
+  { k: 'daily', label: 'Consumo por dia (opcional)', t: 'number', ph: 'ex: 150', half: true },
+  { k: 'dailyUnit', label: 'Unidade do consumo', t: 'select', opts: ['g', 'kg', 'mL', 'L', 'pacotes', 'sachês', 'unidades'], half: true },
   { k: 'alertQty', label: 'Avisar quando restar (quantidade)', t: 'number', ph: 'ex: 2', half: true },
   { k: 'alertDays', label: 'ou quando faltar (dias)', t: 'number', ph: 'ex: 7', half: true },
   { k: 'shop', label: 'Onde compra', t: 'text' },
   { k: 'notes', label: 'Observações', t: 'textarea' },
 ];
+/* Consumo diário convertido para a unidade do estoque (ex.: 150 g/dia num saco em kg = 0,15 kg/dia) */
+const UNIT_FACTOR = { g: ['kg', 1000], kg: ['kg', 1], mL: ['L', 1000], L: ['L', 1] };
+function dailyInStockUnit(it) {
+  const d = Number(it.daily) || 0;
+  const du = it.dailyUnit || it.unit;
+  if (!d || du === it.unit) return d;
+  const a = UNIT_FACTOR[du], b = UNIT_FACTOR[it.unit];
+  if (a && b && a[0] === b[0]) return (d / a[1]) * b[1];
+  return d; // unidades diferentes que não dá pra converter: usa como está
+}
 function stockStatus(it) {
-  const daily = Number(it.daily) || 0;
+  const daily = dailyInStockUnit(it);
   const used = daily * Math.max(0, diffDays(today(), it.updated || today()));
   const left = Math.max(0, (Number(it.qty) || 0) - used);
   const days = daily > 0 ? Math.floor(left / daily) : Infinity;
@@ -673,7 +685,7 @@ function stockItemHTML(it, i = 0) {
     : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
   return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
     <div class="body"><div class="t">${esc(it.name)}</div>
-      <div class="s">${esc(it.kind)} · resta ~${esc(st.leftLabel)}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}</div>
+      <div class="s">${esc(it.kind)} · resta ~${esc(st.leftLabel)}${it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}</div>
       <div style="height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${st.low ? 'var(--warn)' : 'var(--btn)'}"></div></div>
     </div>
     <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-restock="${it.id}">🛒 Comprei</button></div></div></div>`;
@@ -695,7 +707,7 @@ function renderEstoque() {
   fab(() => openStockForm(), 'Novo item de estoque');
 }
 function openStockForm(it) {
-  const cur = it ? { ...it, qty: Math.round(stockStatus(it).left * 100) / 100 } : {};
+  const cur = it ? { ...it, qty: Math.round(stockStatus(it).left * 100) / 100, since: today() } : { since: today(), dailyUnit: 'g' };
   openModal({
     title: it ? 'Editar item' : '📦 Novo item de estoque',
     body: fieldsHTML(STOCK_FIELDS, cur),
@@ -707,7 +719,12 @@ function openStockForm(it) {
         data[f.k] = v === '' ? null : v;
       }
       if (data.alertQty == null && data.alertDays == null) data.alertDays = 7;
-      data.updated = today();
+      if (data.since > today()) { toast('A data não pode ser no futuro'); return false; }
+      if (data.daily && !data.dailyUnit) data.dailyUnit = data.unit;
+      const dIn = dailyInStockUnit(data);
+      if (dIn > 0 && dIn > data.qty) { toast(`Consumo por dia (${String(data.daily).replace('.', ',')} ${data.dailyUnit}) é maior que o estoque inteiro. Confira a unidade.`); return false; }
+      data.updated = data.since || today();
+      delete data.since;
       if (it) Object.assign(it, data); else state.stock.push({ id: uid(), created: Date.now(), ...data });
       await save(); toast('Estoque salvo'); render();
     },
@@ -731,7 +748,7 @@ function openRestock(it) {
       const buyDate = fd.get('buyDate') || today();
       if (buyDate > today()) { toast('A data da compra não pode ser no futuro'); return false; }
       // conta o estoque na data da compra, soma o que comprou; o consumo desde então é descontado sozinho
-      const daily = Number(it.daily) || 0, last = it.updated || buyDate;
+      const daily = dailyInStockUnit(it), last = it.updated || buyDate;
       if (buyDate >= last) { it.qty = Math.max(0, (Number(it.qty) || 0) - daily * diffDays(buyDate, last)) + add; it.updated = buyDate; }
       else { it.qty = st.left + add; it.updated = today(); }
       it.qty = Math.round(it.qty * 100) / 100; it.lastBuy = buyDate;
