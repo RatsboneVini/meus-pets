@@ -306,3 +306,4 @@ img.poster { width: 100%; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0
 .stage-card { margin: 4px 0 12px; }
 .stage-card .small { margin-top: 4px; }
 details summary { cursor: pointer; }
+#menuBtn { font-size: 1.3rem; line-height: 1; padding: 4px 12px 8px; font-weight: 800; }

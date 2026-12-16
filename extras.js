@@ -347,28 +347,26 @@ function annivText(a) {
 
 /* ================= Início ================= */
 function homeTopExtras() {
-  let h = '';
-  const todayA = anniversaries(0);
-  if (todayA.length) h += todayA.map((a) => `<div class="card party">🎉 <b>Hoje: ${esc(annivText(a))}!</b> 🎂</div>`).join('');
-  h += `<div class="quick">
+  const due = houseList().filter((t) => houseDue(t) <= today()).length;
+  return `<div class="quick">
     <button class="btn" id="qDiario">📓 Diário rápido</button>
-    <button class="btn" id="qRotina">🏠 Rotina da casa</button>
+    <button class="btn" id="qRotina">🏠 Rotina da casa${due ? ` <span class="badge warn">${due}</span>` : ''}</button>
     <button class="btn" id="goPesos">📈 Peso de todos</button>
     <button class="btn" id="qResumo">📊 Resumo do mês</button>
     </div>`;
-  h += alertsHTML(smartAlerts());
-  h += dosesSectionHTML();
-  return h;
 }
-function homeMidExtras() {
+/* Tela Pets: avisos, datas especiais e (depois) os cards */
+function petsTopExtras() {
   let h = '';
-  const due = houseList().filter((t) => houseDue(t) <= today());
-  if (due.length) h += `<h2>🏠 Rotina da casa <span class="badge warn">${due.length}</span></h2><div class="list">${due.map(houseItem).join('')}</div>`;
+  const todayA = anniversaries(0);
+  if (todayA.length) h += todayA.map((a) => `<div class="card party">🎉 <b>Hoje: ${esc(annivText(a))}!</b> 🎂</div>`).join('');
+  h += alertsHTML(smartAlerts());
   const an = anniversaries(30).filter((a) => a.inDays > 0);
   if (an.length) h += `<h2>🎂 Próximas datas especiais</h2><div class="list">${an.map((a) => `<div class="item" data-pet="${a.p.id}">${avatarHTML(a.p)}
     <div class="body"><div class="t">${esc(annivText(a))}</div><div class="s">${fmtD(a.next)} · ${relDays(a.next)}</div></div><div class="right">🎂</div></div>`).join('')}</div>`;
   return h;
 }
+function homeMidExtras() { return ''; }
 function bindHomeExtras(root = view) {
   const q = (id) => root.querySelector('#' + id);
   if (q('qDiario')) q('qDiario').onclick = () => openDiario();
@@ -938,7 +936,8 @@ function renderResumo(ym) {
 EXTRA_ROUTES.busca = (q) => renderBusca(q);
 EXTRA_ROUTES.resumo = (ym) => renderResumo(ym);
 { const sb = document.getElementById('searchBtn'); if (sb) sb.onclick = () => go('busca');
-  const eb = document.getElementById('emergBtn'); if (eb) eb.onclick = () => go('emergencia'); }
+  const eb = document.getElementById('emergBtn'); if (eb) eb.onclick = () => go('emergencia');
+  const mb = document.getElementById('menuBtn'); if (mb) mb.onclick = () => go('config'); }
 
 /* ================= Recompra em 1 toque (links de afiliado) ================= */
 /* Preencha com os dados de afiliado do dono do app. Ficam no código porque valem para todo mundo que usar o app.

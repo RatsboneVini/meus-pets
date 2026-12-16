@@ -299,7 +299,7 @@ function setChrome(title, back) {
   $('#backBtn').hidden = !back;
   $('#backBtn').onclick = () => (back === true ? history.back() : go(back));
   const route = location.hash.slice(1).split('/')[0] || 'home';
-  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.route === (route === 'pet' ? 'home' : route)));
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.route === (route === 'pet' ? 'pets' : route)));
 }
 document.querySelectorAll('.tabbar button').forEach((b) => (b.onclick = () => go(b.dataset.route)));
 
@@ -308,6 +308,7 @@ function render() {
   document.querySelectorAll('.fab').forEach((f) => f.remove());
   migrateCats();
   if (route === 'pet' && petById(args[0])) renderPet(args[0], args[1] || 'resumo');
+  else if (route === 'pets') renderPets();
   else if (route === 'agenda') renderAgenda();
   else if (route === 'gastos') renderGastos();
   else if (route === 'config') renderConfig();
@@ -369,45 +370,60 @@ function renderHome() {
   const soon = rem.filter((x) => x.when >= today() && diffDays(x.when, today()) <= 14);
   let html = '';
   if (!state.pets.length) {
-    html = `<div class="empty"><div class="big">🐾</div><h2>Bem-vindo!</h2>
+    html = petsEmptyHTML();
+  } else {
+    html += homeTopExtras();
+    const late = rem.filter((x) => x.when < today());
+    if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
+    html += `<h2>Próximos 14 dias</h2>`;
+    html += soon.length ? reminderList(soon)
+      : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
+    const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
+    const doses = typeof dosesSectionHTML === 'function' ? dosesSectionHTML() : '';
+    if (meds.length || doses) {
+      html += `<h2>Medicamentos em uso</h2>` + (meds.length ? `<div class="list">` + meds.map((r) => `<div class="item" data-rec="${r.id}">
+        ${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
+        <div class="s">${esc(petById(r.petId).name)}${r.freq ? ' · ' + esc(r.freq) : ''} · ${esc(medStatus(r).label)}</div></div></div>`).join('') + `</div>` : '') + doses;
+    }
+  }
+  view.innerHTML = html;
+  bindPetsEmpty();
+  bindItems();
+  bindHomeExtras();
+  if (state.pets.length) fab(() => quickAddAny(), 'Novo registro');
+}
+function petsEmptyHTML() {
+  return `<div class="empty"><div class="big">🐾</div><h2>Bem-vindo!</h2>
       <p>Cadastre seu primeiro pet para começar a registrar vacinas, peso, remédios, gastos e muito mais.</p>
       <div class="row" style="justify-content:center"><button class="btn primary" id="addPet">+ Cadastrar pet</button>
       <label class="btn">⬆️ Importar backup<input type="file" id="impHome" accept=".json,application/json" hidden></label></div></div>`;
-  } else {
-    let petsHTML = `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2><div class="grid pets">` + state.pets.map((p) => {
+}
+function bindPetsEmpty() {
+  const ap = $('#addPet'); if (ap) ap.onclick = () => openPetForm();
+  const ih = $('#impHome'); if (ih) ih.onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+}
+function quickAddAny() { pickPet((pid) => quickAdd(pid)); }
+
+function renderPets() {
+  setChrome('Pets');
+  let html = '';
+  if (!state.pets.length) html = petsEmptyHTML();
+  else {
+    html += driveHomeBanner();
+    html += typeof petsTopExtras === 'function' ? petsTopExtras() : '';
+    html += `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2><div class="grid pets">` + state.pets.map((p) => {
       const w = recsOf(p.id, 'peso')[0];
       return `<button class="card pet-card ${petColor(p)}" data-pet="${p.id}">${avatarHTML(p)}
         <div><div class="name">${esc(p.name)}</div>
         <div class="muted small">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div>
         ${w ? `<div class="muted small">${String(w.kg).replace('.', ',')} kg</div>` : ''}</div></button>`;
     }).join('') + `</div>`;
-    html += homeTopExtras();
-    html += driveHomeBanner();
-    const late = rem.filter((x) => x.when < today());
-    if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
-    html += `<h2>Próximos 14 dias</h2>`;
-    html += soon.length ? reminderList(soon)
-      : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
-    html += homeMidExtras();
-    const low = state.stock.filter((it) => { const st = stockStatus(it); return st.low || st.expSoon; });
-    if (low.length) html += `<h2>Estoque acabando ou vencendo <button class="btn sm" id="homeShop" style="float:right">🛒 Lista</button></h2><div class="list">${low.map(stockItemHTML).join('')}</div>`;
-    html += petsHTML;
-    const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
-    if (meds.length) {
-      html += `<h2>Medicamentos em uso</h2><div class="list">` + meds.map((r) => `<div class="item" data-rec="${r.id}">
-        ${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
-        <div class="s">${esc(petById(r.petId).name)}${r.freq ? ' · ' + esc(r.freq) : ''} · ${esc(medStatus(r).label)}</div></div></div>`).join('') + `</div>`;
-    }
   }
   view.innerHTML = html;
   view.querySelectorAll('[data-pet]').forEach((b) => (b.onclick = () => go('pet/' + b.dataset.pet)));
-  const ap = $('#addPet'); if (ap) ap.onclick = () => openPetForm();
-  const ih = $('#impHome'); if (ih) ih.onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+  bindPetsEmpty();
   bindItems();
-  bindStock();
   const gb = $('#gBanner'); if (gb) gb.onclick = driveBackupNow;
-  const gp = $('#goPesos'); if (gp) gp.onclick = () => go('pesos');
-  const hs = $('#homeShop'); if (hs) hs.onclick = openShopping;
   bindHomeExtras();
   fab(() => openPetForm(), 'Cadastrar pet');
 }
@@ -417,7 +433,7 @@ const PET_TABS = [['resumo', 'Resumo'], ['linha', '🕒 Linha do tempo'], ['peso
 
 function renderPet(id, tab) {
   const p = petById(id);
-  setChrome(p.name, 'home');
+  setChrome(p.name, 'pets');
   let html = `<div class="pet-head">${avatarHTML(p, 'lg')}<div class="info"><h2>${esc(p.name)}</h2>
     <div class="muted">${esc([p.species, p.breed, p.sex].filter(Boolean).join(' · '))}</div>
     ${p.birth ? `<div class="muted small">${esc(age(p.birth))} · nasceu em ${fmtD(p.birth)}</div>` : ''}</div>
@@ -1022,7 +1038,7 @@ function openBudgetForm() {
 }
 
 function renderConfig() {
-  setChrome('Ajustes');
+  setChrome('Ajustes', true);
   const theme = state.settings.theme || 'auto';
   view.innerHTML = `
   ${driveSectionHTML()}
@@ -1480,7 +1496,7 @@ function openPetForm(pet) {
       for (const r of state.records.filter((r) => r.petId === pet.id)) for (const fid of recFiles(r)) await fileDel(fid);
       state.records = state.records.filter((r) => r.petId !== pet.id);
       state.pets = state.pets.filter((x) => x.id !== pet.id);
-      await save(); toast('Pet excluído'); go('home');
+      await save(); toast('Pet excluído'); go('pets');
     } : null,
   });
 }
