@@ -1067,9 +1067,23 @@ const CONTACT_FIELDS = [
   { k: 'name', label: 'Nome', t: 'text', req: true, half: true },
   { k: 'phone', label: 'Telefone', t: 'tel', ph: '(11) 91234-5678', half: true },
   { k: 'hours', label: 'Horário', t: 'text', ph: 'ex: 24 horas, seg a sáb 9h às 18h', half: true },
+  { k: 'instagram', label: 'Instagram', t: 'text', ph: '@perfil ou link', half: true },
+  { k: 'site', label: 'Site', t: 'text', ph: 'ex: www.clinica.com.br', half: true },
   { k: 'address', label: 'Endereço', t: 'text' },
   { k: 'notes', label: 'Observações', t: 'textarea' },
 ];
+function instaUrl(s) {
+  s = String(s || '').trim(); if (!s) return '';
+  const m = s.match(/instagram\.com\/([A-Za-z0-9._]+)/i);
+  const user = (m ? m[1] : s.replace(/^@/, '')).replace(/[^A-Za-z0-9._]/g, '');
+  return user ? 'https://instagram.com/' + user : '';
+}
+const instaHandle = (s) => { const u = instaUrl(s); return u ? '@' + u.split('/').pop() : ''; };
+function siteUrl(s) {
+  s = String(s || '').trim(); if (!s || /\s/.test(s)) return '';
+  if (!/^https?:\/\//i.test(s)) { if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return ''; s = 'https://' + s; }
+  try { const u = new URL(s); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : ''; } catch { return ''; }
+}
 const digits = (s) => String(s || '').replace(/\D/g, '');
 const waNumber = (s) => { const d = digits(s); return d.length <= 11 ? '55' + d : d; };
 
@@ -1086,11 +1100,14 @@ function renderContatos() {
       <div class="ico c${(i % 6) + 1}">${CONTACT_KINDS[c.kind] || '📇'}</div>
       <div class="body"><div class="t">${esc(c.name)}</div>
         <div class="s">${esc([c.kind, c.phone, c.hours].filter(Boolean).join(' · '))}</div>
+        ${c.instagram || c.site ? `<div class="s">${esc([instaHandle(c.instagram), siteUrl(c.site).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')].filter(Boolean).join(' · '))}</div>` : ''}
         ${c.address ? `<div class="s">${esc(c.address)}</div>` : ''}
         ${c.notes ? `<div class="s" style="white-space:pre-line">${esc(c.notes)}</div>` : ''}
         <div class="row" style="margin-top:8px">
           ${c.phone ? `<a class="btn sm primary" href="tel:${digits(c.phone)}">📞 Ligar</a>
           <a class="btn sm" href="https://wa.me/${waNumber(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+          ${instaUrl(c.instagram) ? `<a class="btn sm" href="${esc(instaUrl(c.instagram))}" target="_blank" rel="noopener">📸 Instagram</a>` : ''}
+          ${siteUrl(c.site) ? `<a class="btn sm" href="${esc(siteUrl(c.site))}" target="_blank" rel="noopener">🌐 Site</a>` : ''}
           ${c.address ? `<a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}" target="_blank" rel="noopener">📍 Mapa</a>` : ''}
         </div></div></div>`).join('')}</div>`;
   }
