@@ -369,7 +369,7 @@ function homeTopExtras() {
 }
 /* Tela Pets: avisos, datas especiais e (depois) os cards */
 function petsTopExtras() {
-  let h = '';
+  let h = state.pets.length ? `<div class="row" style="margin-bottom:8px"><button class="btn sm" onclick="go('cuidador')">🧳 Ficha para o cuidador</button></div>` : '';
   const todayA = anniversaries(0);
   if (todayA.length) h += todayA.map((a) => `<div class="card party">🎉 <b>Hoje: ${esc(annivText(a))}!</b> 🎂</div>`).join('');
   h += alertsHTML(smartAlerts());
@@ -1364,3 +1364,93 @@ function openFoodCalc(p) {
     root.querySelectorAll('[data-pet]').forEach((b) => { if (!b.onclick) b.onclick = () => go('pet/' + b.dataset.pet); });
   };
 }
+
+/* ================= Ficha para o cuidador =================
+   Uma página com o que quem fica com os pets precisa: comida, remédios, saúde, rotina e contatos. */
+const sitterCfg = () => state.settings.sitter || (state.settings.sitter = {});
+function sitterPets() { const c = sitterCfg(); const ids = c.pets && c.pets.length ? c.pets : state.pets.map((p) => p.id); return state.pets.filter((p) => ids.includes(p.id)); }
+function sitterData(p) {
+  const foods = recsOf(p.id, 'alimentacao').filter((r) => r.kind !== 'Petisco').slice(0, 3);
+  const f = p.food; let calc = null;
+  if (f && typeof foodCalc === 'function' && canFoodCalc(p)) calc = foodCalc(p, { ...f, kg: lastKg(p) || f.kg });
+  const meds = recsOf(p.id, 'remedio').filter((r) => medStatus(r).active);
+  const cond = recsOf(p.id, 'saude').filter((r) => r.kind === 'Doença' || r.kind === 'Alergia');
+  const w = recsOf(p.id, 'peso')[0];
+  return { foods, f, calc, meds, cond, w };
+}
+const sitterFoodLines = (d) => [
+  ...d.foods.map((r) => [r.kind, r.brand, r.flavor].filter(Boolean).join(' · ') + (r.amount ? ` · ${r.amount}` : '')),
+  ...(d.calc && d.calc.grams ? [`Ração seca: ${d.calc.grams} g por dia${Number(d.f.meals) > 1 ? `, em ${d.f.meals} refeições de ${d.calc.perMeal} g` : ''}`] : []),
+  ...(d.f && Number(d.f.wet) > 0 ? [`Sachê / úmida: ${String(d.f.wet).replace('.', ',')} por dia`] : []),
+];
+const sitterMedLine = (r) => [r.name, r.dose, r.freq, r.times ? 'horários: ' + medTimes(r).join(', ') : '', medStatus(r).label].filter(Boolean).join(' · ') + (r.notes ? ` (${r.notes})` : '');
+function sitterContacts() {
+  const cs = state.contacts.filter((c) => c.phone && ['Clínica 24h', 'Veterinário'].includes(c.kind)).map((c) => [c.kind === 'Clínica 24h' ? 'Clínica 24h' : 'Veterinário', c.name, c.phone, c.address]);
+  for (const p of sitterPets()) if (p.vetPhone && !cs.some((c) => digits(c[2]) === digits(p.vetPhone))) cs.push(['Veterinário de ' + p.name, p.vet || '', p.vetPhone, '']);
+  return cs;
+}
+function sitterText() {
+  const c = sitterCfg(), L = ['🐾 FICHA PARA O CUIDADOR'];
+  if (c.from || c.to) L.push(`Período: ${c.from ? fmtD(c.from) : '?'} a ${c.to ? fmtD(c.to) : '?'}`);
+  if (c.name || c.phone) L.push(`Tutor: ${[c.name, c.phone].filter(Boolean).join(' · ')}`);
+  for (const p of sitterPets()) {
+    const d = sitterData(p);
+    L.push('', `■ ${p.name.toUpperCase()} (${[p.species, p.sex, p.birth && age(p.birth), d.w && wTxt(d.w.kg, p)].filter(Boolean).join(', ')})`);
+    const fl = sitterFoodLines(d); if (fl.length) { L.push('🥣 Comida:'); fl.forEach((x) => L.push('   ' + x)); }
+    if (d.meds.length) { L.push('💊 Remédios:'); d.meds.forEach((r) => L.push('   ' + sitterMedLine(r))); }
+    if (d.cond.length) L.push('⚠️ Saúde: ' + d.cond.map((r) => `${r.kind}: ${r.name || ''}`).join('; '));
+    if (p.notes) L.push('📝 Jeitinho: ' + p.notes);
+    if (p.chip) L.push('Microchip: ' + p.chip);
+  }
+  const hs = houseList(); if (hs.length) { L.push('', '🏠 ROTINA DA CASA'); hs.forEach((t) => L.push(`   ${t.name} · a cada ${t.every} dia(s)`)); }
+  const cs = sitterContacts(); if (cs.length) { L.push('', '📞 EMERGÊNCIA'); cs.forEach(([k, n, ph, a]) => L.push(`   ${k}: ${[n, ph, a].filter(Boolean).join(' · ')}`)); }
+  if (c.notes) L.push('', '💬 RECADOS', c.notes);
+  return L.join('\n');
+}
+function renderCuidador() {
+  setChrome('Ficha do cuidador', 'pets');
+  if (!state.pets.length) { view.innerHTML = `<div class="empty"><div class="big">🐾</div><p>Cadastre seus pets primeiro.</p></div>`; return; }
+  const c = sitterCfg(), sel = new Set(sitterPets().map((p) => p.id));
+  const sec = (t, inner) => inner ? `<div class="sf-sec"><div class="sf-t">${t}</div>${inner}</div>` : '';
+  const ul = (l) => l.length ? `<ul class="tight">${l.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
+  const pets = sitterPets().map((p) => {
+    const d = sitterData(p);
+    return `<div class="card sf-pet">${avatarHTML(p)}<div class="sf-body"><div class="sf-name">${esc(p.name)}</div>
+      <div class="small muted">${esc([p.species, p.breed, p.sex, p.birth && age(p.birth), d.w && wTxt(d.w.kg, p)].filter(Boolean).join(' · '))}</div>
+      ${sec('🥣 Comida', ul(sitterFoodLines(d).map(esc)) || '<div class="small muted">Nada cadastrado em Alimentação.</div>')}
+      ${sec('💊 Remédios', ul(d.meds.map((r) => esc(sitterMedLine(r)))))}
+      ${sec('⚠️ Saúde', ul(d.cond.map((r) => `<b>${esc(r.kind)}:</b> ${esc(r.name || '')}${r.notes ? ' · ' + esc(r.notes) : ''}`)))}
+      ${sec('📝 Jeitinho e cuidados', p.notes ? `<div class="small">${esc(p.notes)}</div>` : '')}
+      ${p.chip ? `<div class="small muted">Microchip: ${esc(p.chip)}</div>` : ''}</div></div>`;
+  }).join('');
+  const hs = houseList(), cs = sitterContacts();
+  view.innerHTML = `<div class="no-print">
+      <p class="muted small" style="margin-top:0">Junte numa página o que quem vai ficar com seus pets precisa saber, e mande pelo WhatsApp ou imprima.</p>
+      <div class="field"><label>Quais pets?</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) => `<label class="chip ${sel.has(p.id) ? 'active' : ''}"><input type="checkbox" value="${p.id}" ${sel.has(p.id) ? 'checked' : ''} hidden data-sp>${petIcon(p)} ${esc(p.name)}</label>`).join('')}</div></div>
+      <div class="field-row"><div class="field"><label for="sfFrom">De</label><input type="date" id="sfFrom" value="${esc(c.from || '')}"></div><div class="field"><label for="sfTo">Até</label><input type="date" id="sfTo" value="${esc(c.to || '')}"></div></div>
+      <div class="field-row"><div class="field"><label for="sfName">Seu nome</label><input id="sfName" value="${esc(c.name || '')}"></div><div class="field"><label for="sfPhone">Seu telefone</label><input id="sfPhone" type="tel" value="${esc(c.phone || '')}"></div></div>
+      <div class="field"><label for="sfNotes">Recados para o cuidador</label><textarea id="sfNotes" placeholder="ex: a ração fica no armário da área; o cachorro só sai de coleira">${esc(c.notes || '')}</textarea></div>
+      <div class="row" style="margin-bottom:14px"><button class="btn primary" id="sfWa">💬 Enviar pelo WhatsApp</button><button class="btn" id="sfCopy">📋 Copiar</button><button class="btn" id="sfPrint">🖨️ Imprimir ou PDF</button></div>
+    </div>
+    <div class="sitter">
+      <h2 class="sf-h">🐾 Ficha para quem vai cuidar</h2>
+      ${c.from || c.to ? `<p class="small" style="margin:0 0 6px">Período: <b>${c.from ? fmtD(c.from) : '?'}</b> a <b>${c.to ? fmtD(c.to) : '?'}</b></p>` : ''}
+      ${c.name || c.phone ? `<p class="small" style="margin:0 0 10px">Tutor: <b>${esc([c.name, c.phone].filter(Boolean).join(' · '))}</b></p>` : ''}
+      ${pets}
+      ${hs.length ? `<h3>🏠 Rotina da casa</h3><div class="card"><ul class="tight">${hs.map((t) => `<li>${esc(t.name)} · a cada ${t.every} dia(s)</li>`).join('')}</ul></div>` : ''}
+      <h3>📞 Emergência</h3><div class="card">${cs.length ? `<ul class="tight">${cs.map(([k, n, ph, a]) => `<li><b>${esc(k)}:</b> ${esc([n, ph, a].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : '<p class="small muted" style="margin:0">Cadastre o veterinário ou a clínica 24h em Contatos.</p>'}
+        <p class="small" style="margin:6px 0 0">Disque-Intoxicação (Anvisa): 0800 722 6001</p></div>
+      ${c.notes ? `<h3>💬 Recados</h3><div class="card small" style="white-space:pre-wrap">${esc(c.notes)}</div>` : ''}
+    </div>`;
+  const saveCfg = async () => { Object.assign(sitterCfg(), { from: $('#sfFrom').value, to: $('#sfTo').value, name: $('#sfName').value.trim(), phone: $('#sfPhone').value.trim(), notes: $('#sfNotes').value.trim() }); await save(); };
+  ['#sfFrom', '#sfTo', '#sfName', '#sfPhone', '#sfNotes'].forEach((s) => ($(s).onchange = async () => { await saveCfg(); renderCuidador(); }));
+  view.querySelectorAll('[data-sp]').forEach((b) => (b.onchange = async () => {
+    const ids = [...view.querySelectorAll('[data-sp]:checked')].map((x) => x.value);
+    if (!ids.length) { b.checked = true; toast('Escolha pelo menos um pet'); return; }
+    sitterCfg().pets = ids.length === state.pets.length ? [] : ids; await saveCfg(); renderCuidador();
+  }));
+  $('#sfWa').onclick = async () => { await saveCfg(); window.open('https://wa.me/?text=' + encodeURIComponent(sitterText()), '_blank'); };
+  $('#sfCopy').onclick = async () => { await saveCfg(); try { await navigator.clipboard.writeText(sitterText()); toast('Ficha copiada'); } catch { toast('Não deu para copiar'); } };
+  $('#sfPrint').onclick = async () => { await saveCfg(); const t = document.title; document.title = 'Ficha do cuidador'; window.print(); setTimeout(() => (document.title = t), 500); };
+}
+EXTRA_ROUTES.cuidador = () => renderCuidador();

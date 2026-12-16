@@ -428,3 +428,9 @@ body.welcoming .tabbar, body.welcoming #emergBtn, body.welcoming #searchBtn { di
 .link { color: var(--brand); font-weight: 700; cursor: pointer; text-decoration: underline; }
 :root[data-theme="dark"] .sp-card .sp-ic .phi path[opacity] { fill: currentColor; opacity: .3; }
 .unit-row { display: flex; gap: 6px; } .unit-row input { flex: 1; min-width: 0; } .unit-row select { width: 72px; flex: none; }
+/* Ficha do cuidador */
+.sf-pet { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+.sf-body { flex: 1; min-width: 0; } .sf-name { font-weight: 800; font-size: 1.1rem; }
+.sf-sec { margin-top: 8px; } .sf-t { font-weight: 700; font-size: .92rem; }
+.sf-sec ul.tight { margin: 2px 0 0; padding-left: 18px; font-size: .92rem; }
+@media print { .sitter .card { break-inside: avoid; box-shadow: none; border: 1px solid #ddd; } }
