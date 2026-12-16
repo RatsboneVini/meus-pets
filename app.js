@@ -1115,15 +1115,12 @@ function openContactForm(c) {
 const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Tapete higiênico': '🧻', 'Outro': '📦' };
 const STOCK_FIELDS = [
   { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(STOCK_KINDS), req: true, half: true },
-  { k: 'name', label: 'Produto', t: 'text', req: true, half: true },
+  { k: 'name', label: 'Produto', t: 'text', half: true },
   BRAND_FIELD,
   { ...RATING_FIELD },
-  { k: 'qty', label: 'Quantidade comprada', t: 'number', req: true, half: true },
+  { k: 'qty', label: 'Quanto tem agora', t: 'number', req: true, half: true },
   { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'mL', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
-  { k: 'since', label: 'Data de compra', t: 'date', req: true, half: true },
-  { k: 'lasts', label: 'Durabilidade (dias)', t: 'number', ph: 'ex: 30', half: true },
-  { k: 'daily', label: 'ou consumo por dia', t: 'number', ph: 'ex: 150', half: true },
-  { k: 'dailyUnit', label: 'Unidade do consumo', t: 'select', opts: ['g', 'kg', 'mL', 'L', 'pacotes', 'sachês', 'unidades'], half: true },
+  { k: 'monthly', label: 'Quanto usa por mês', t: 'number', ph: 'ex: 8' },
   { k: 'alertQty', label: 'Avisar quando restar (quantidade)', t: 'number', ph: 'ex: 2', half: true },
   { k: 'alertDays', label: 'ou quando faltar (dias)', t: 'number', ph: 'ex: 7', half: true },
   { ...SHOP_FIELD, label: 'Loja onde compra', half: false },
@@ -1132,6 +1129,7 @@ const STOCK_FIELDS = [
 /* Consumo diário convertido para a unidade do estoque (ex.: 150 g/dia num saco em kg = 0,15 kg/dia) */
 const UNIT_FACTOR = { g: ['kg', 1000], kg: ['kg', 1], mL: ['L', 1000], L: ['L', 1] };
 function dailyInStockUnit(it) {
+  if (Number(it.monthly) > 0) return Number(it.monthly) / 30; // consumo por mês, na unidade do estoque
   if (Number(it.lasts) > 0) return (Number(it.buyQty ?? it.qty) || 0) / Number(it.lasts); // durabilidade: a compra dura N dias
   const d = Number(it.daily) || 0;
   const du = it.dailyUnit || it.unit;
@@ -1158,8 +1156,8 @@ function stockItemHTML(it, i = 0) {
   const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">${st.days === Infinity ? 'Acabando' : `Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}`}</span>`
     : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
   return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
-    <div class="body"><div class="t">${esc(it.name)}${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}${it.liked ? ` <span class="small">${esc(it.liked.split(' ')[0])}</span>` : ''}</div>
-      <div class="s">${esc(it.kind)} · resta ~${esc(st.leftLabel)}${Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${it.buyDate ? ` · comprado em ${fmtD(it.buyDate)}` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}</div>
+    <div class="body"><div class="t">${esc(it.kind && it.kind !== 'Outro' ? it.kind : it.name)}${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}${it.liked ? ` <span class="small">${esc(it.liked.split(' ')[0])}</span>` : ''}</div>
+      <div class="s">${it.kind === 'Outro' ? 'Outro · ' : ''}resta ~${esc(st.leftLabel)}${Number(it.monthly) > 0 ? ` · usa ${String(it.monthly).replace('.', ',')} ${esc(it.unit)}/mês` : Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}${it.shop ? ' · 🛒 ' + esc(it.shop) : ''}</div>
       <div style="height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${st.low ? 'var(--warn)' : 'var(--btn)'}"></div></div>
     </div>
     <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-restock="${it.id}">🛒 Comprei</button></div></div></div>`;
@@ -1172,7 +1170,7 @@ function renderEstoque() {
   setChrome('Estoque');
   const items = state.stock.slice().sort((a, b) => { const x = stockStatus(a), y = stockStatus(b); return (y.low - x.low) || ((x.days === y.days ? 0 : x.days - y.days) || 0) || a.name.localeCompare(b.name); });
   view.innerHTML = items.length
-    ? `<p class="muted small" style="margin-top:0">Se você informou o consumo por dia, o app desconta sozinho. Quando comprar, toque em "Comprei"; para atualizar quanto tem, toque no item.</p>
+    ? `<p class="muted small" style="margin-top:0">Cadastre o que você tem em casa agora e quanto usa por mês. O app desconta sozinho e avisa quando for hora de comprar. Quando comprar, toque em "Comprei"; para corrigir quanto tem, toque no item.</p>
        <div class="list">${items.map(stockItemHTML).join('')}</div>`
     : `<div class="empty"><div class="big">📦</div><p>Cadastre ração, areia, sachês e o que mais quiser acompanhar. O app avisa quando estiver acabando.</p>
        <button class="btn primary" id="addS">+ Adicionar item</button></div>`;
@@ -1181,10 +1179,22 @@ function renderEstoque() {
   fab(() => openStockForm(), 'Novo item de estoque');
 }
 function openStockForm(it) {
-  const cur = it ? { ...it, qty: it.buyQty ?? Math.round(stockStatus(it).left * 100) / 100, since: it.buyDate || today() } : { since: today(), dailyUnit: 'g' };
+  let cur = { unit: 'kg', kind: 'Ração' };
+  if (it) {
+    const st = stockStatus(it);
+    const legacyM = Number(it.monthly) > 0 ? it.monthly : dailyInStockUnit(it) > 0 ? Math.round(dailyInStockUnit(it) * 30 * 100) / 100 : null;
+    cur = { ...it, qty: Math.round(st.left * 100) / 100, monthly: legacyM,
+      brand: it.brand || (it.kind !== 'Outro' && it.name && it.name !== it.kind ? it.name : ''), name: it.kind === 'Outro' ? it.name : '' };
+  }
   openModal({
     title: it ? 'Editar item' : '📦 Novo item de estoque',
-    body: fieldsHTML(STOCK_FIELDS, cur),
+    body: fieldsHTML(STOCK_FIELDS, cur) + `<p class="muted small">Se não preencher o aviso, o app avisa 7 dias antes de acabar.</p>`,
+    onOpen: () => {
+      const kind = $('#f_kind'), nameBox = $('#f_name').closest('.field') || $('#f_name').parentElement;
+      const unit = $('#f_unit'), mLabel = document.querySelector('label[for="f_monthly"]') || $('#f_monthly').closest('.field')?.querySelector('label');
+      const sync = () => { nameBox.style.display = kind.value === 'Outro' ? '' : 'none'; if (mLabel) mLabel.textContent = `Quanto usa por mês (${unit.value})`; };
+      kind.onchange = sync; unit.onchange = sync; sync();
+    },
     onSave: async (fd) => {
       const data = {};
       for (const f of STOCK_FIELDS) {
@@ -1192,14 +1202,12 @@ function openStockForm(it) {
         if (f.t === 'number') { v = num(v); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
         data[f.k] = v === '' ? null : v;
       }
+      if (data.kind === 'Outro') { if (!data.name) { toast('Diga qual é o produto'); return false; } }
+      else data.name = data.kind;
       if (data.alertQty == null && data.alertDays == null) data.alertDays = 7;
-      if (data.since > today()) { toast('A data não pode ser no futuro'); return false; }
-      if (data.daily && !data.dailyUnit) data.dailyUnit = data.unit;
-      data.buyQty = data.qty; data.buyDate = data.since;
-      const dIn = Number(data.lasts) > 0 ? 0 : dailyInStockUnit(data);
-      if (dIn > 0 && dIn > data.qty) { toast(`Consumo por dia (${String(data.daily).replace('.', ',')} ${data.dailyUnit}) é maior que o estoque inteiro. Confira a unidade.`); return false; }
-      data.updated = data.since || today();
-      delete data.since;
+      data.buyQty = Math.max(data.qty || 0, data.monthly || 0);
+      data.updated = today();
+      Object.assign(data, { lasts: null, daily: null, dailyUnit: null });
       if (it) Object.assign(it, data); else state.stock.push({ id: uid(), created: Date.now(), ...data });
       await save(); toast('Estoque salvo'); render();
     },
