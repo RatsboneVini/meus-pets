@@ -864,6 +864,9 @@ function renderGastos() {
     <button class="chip ${!f.pet ? 'active' : ''}" data-gpet="">Todos</button>
     <button class="chip ${f.pet === '__geral' ? 'active' : ''}" data-gpet="__geral">🏠 Gerais</button>
     ${state.pets.map((p) => `<button class="chip ${f.pet === p.id ? 'active' : ''}" data-gpet="${p.id}">${petIcon(p)} ${esc(p.name)}</button>`).join('')}</div>`;
+  { const dg = dupGroups(); if (dg.length) h += `<div class="card" style="margin-top:10px;border-color:#f6d9a8;background:#fffaf0">⚠️ <b>Encontrei ${dg.length} registro(s) com o custo repetido em vários pets</b>
+    <div class="small">Ex.: ${esc(TYPES[dg[0][0].type].title(dg[0][0]))}, ${money(dg[0][0].cost)} em ${dg[0].length} pets. Isso pode estar aumentando os totais.</div>
+    <button class="btn sm primary" id="fixDup" style="margin-top:8px">Revisar e corrigir</button></div>`; }
   if (f.pet && f.pet !== '__geral') h += `<p class="muted small">Mostrando só os gastos deste pet. Os gastos gerais (ração, areia da casa toda…) ficam em "🏠 Gerais".</p>`;
   // comparação com o mês anterior
   let cmp = '';
@@ -914,15 +917,17 @@ function renderGastos() {
     <div class="bar-wrap"><div class="bar" style="width:${(x.total / sl[0].total) * 100}%"></div></div><span class="cv"><b>${money(x.total)}</b><small>${x.n} compra(s)</small></span></div>`).join('')}</div>`;
   // marcas (todas as compras, sem filtro de período)
   const brands = {};
-  state.records.filter((r) => r.brand && okPet(r) && (!f.cat || finCategory(r) === f.cat)).forEach((r) => {
+  const seenG = new Set();
+  state.records.filter((r) => r.brand && okPet(r) && (!f.cat || finCategory(r) === f.cat) && (r.type === 'despesa' || Number(r.cost) > 0)).forEach((r) => {
     const k = r.brand.trim().toLowerCase();
-    const b = brands[k] || (brands[k] = { name: r.brand.trim(), n: 0, total: 0, last: null, cats: new Set(), liked: null, likedDate: '' });
-    b.n++; b.total += Number(r.cost) || 0; b.cats.add(finCategory(r));
+    const b = brands[k] || (brands[k] = { name: r.brand.trim(), n: 0, total: 0, last: null, cats: new Set(), liked: null, likedDate: '', recs: [] });
+    b.recs.push(r); b.total += Number(r.cost) || 0; b.cats.add(finCategory(r));
+    const gk = r.groupId || r.id; if (!seenG.has(gk)) { seenG.add(gk); b.n++; }
     if (!b.last || r.date > b.last.date) b.last = r;
     if (r.liked && (r.date || '') >= b.likedDate) { b.liked = r.liked; b.likedDate = r.date || ''; }
   });
   const bl = Object.values(brands).sort((a, b) => (b.last?.date || '').localeCompare(a.last?.date || ''));
-  if (bl.length) h += `<h2>🏷️ Marcas que você já comprou</h2><div class="list">${bl.map((b) => `<div class="item" data-rec="${b.last.id}">
+  if (bl.length) h += `<h2>🏷️ Marcas que você já comprou</h2><div class="list">${bl.map((b) => `<div class="item" data-brand="${esc(b.name.toLowerCase())}">
     <div class="ico c6">${b.liked ? b.liked.split(' ')[0] : '🏷️'}</div><div class="body"><div class="t">${esc(b.name)}</div>
     <div class="s">${esc([...b.cats].join(', '))} · ${b.n} compra(s) · última em ${fmtD(b.last.date)}${b.last.name ? ' (' + esc(b.last.name) + ')' : ''}</div>
     <div class="s">${b.liked ? esc(b.liked) : '<span class="muted">Ainda não disse se gostaram. Toque para avaliar.</span>'}</div></div>
@@ -945,9 +950,59 @@ function renderGastos() {
   view.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { const m = b.dataset.gm; f.period = m === thisM ? 'mes' : m === prevM ? 'passado' : 'outro'; f.month = m; renderGastos(); }));
   const cc = $('#gClearCat'); if (cc) cc.onclick = () => { f.cat = ''; renderGastos(); };
   $('#gBudget').onclick = openBudgetForm;
+  view.querySelectorAll('[data-brand]').forEach((el) => (el.onclick = () => openBrand(brands[el.dataset.brand])));
+  const dg = dupGroups(); const fx = $('#fixDup');
+  if (fx) fx.onclick = () => openDupFix(dg);
   $('#csv').onclick = () => exportCSV(recs);
   bindItems();
   if (state.pets.length) fab(() => openRecordForm({ type: 'despesa', petId: null, category: f.cat || undefined }), 'Novo gasto');
+}
+function openBrand(b) {
+  if (!b) return;
+  const recs = b.recs.slice().sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+  openModal({
+    title: `🏷️ ${b.name}`,
+    body: `<p class="muted small" style="margin-top:0">${b.n} compra(s) · total ${money(b.total)}. Toque numa compra para ver, avaliar ou corrigir.</p>
+      <div class="list">${recs.map((r) => `<div class="item" data-brec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
+      <div class="s">${esc(whoLabel(r))} · ${fmtD(r.date)}${r.shop ? ' · 🛒 ' + esc(r.shop) : ''}${r.liked ? ' · ' + esc(r.liked) : ''}</div></div><div class="right"><b>${money(r.cost)}</b></div></div>`).join('')}</div>`,
+    saveLabel: 'Fechar', onSave: () => {},
+    onOpen: () => document.querySelectorAll('[data-brec]').forEach((el) => (el.onclick = () => { modal.close(); openRecordForm(state.records.find((r) => r.id === el.dataset.brec)); })),
+  });
+}
+/* Registros antigos feitos para vários pets de uma vez copiaram o custo inteiro em cada pet.
+   Aqui eles são encontrados para a pessoa decidir se o valor era o total (e dividir) ou de cada pet. */
+function dupGroups() {
+  const cand = state.records.filter((r) => r.type !== 'despesa' && Number(r.cost) > 0 && !r.groupId && !r.costChecked && petById(r.petId));
+  const groups = new Map();
+  for (const r of cand) {
+    const k = [r.type, r.date, r.cost, r.brand || '', r.name || '', r.kind || ''].join('|');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  return [...groups.values()].filter((g) => g.length > 1 && new Set(g.map((r) => r.petId)).size === g.length
+    && Math.max(...g.map((r) => r.created || 0)) - Math.min(...g.map((r) => r.created || 0)) < 10000);
+}
+function openDupFix(groups) {
+  openModal({
+    title: '🔎 Custos repetidos',
+    body: `<p class="small" style="margin-top:0">Esses registros foram feitos para vários pets de uma vez, e o valor ficou repetido em cada um. Diga como era cada um:</p>
+      ${groups.map((g, i) => { const r = g[0]; return `<div class="card" style="margin-bottom:10px"><b>${TYPES[r.type].icon} ${esc(TYPES[r.type].title(r))}</b> · ${fmtD(r.date)}
+        <div class="small muted">${g.map((x) => esc(petById(x.petId).name)).join(', ')} · ${money(r.cost)} em cada = ${money(r.cost * g.length)}</div>
+        <div class="chips" style="flex-wrap:wrap;margin-top:8px">
+        <label class="chip active"><input type="radio" name="g${i}" value="total" checked hidden>Era o total: ${money(r.cost)} dividido</label>
+        <label class="chip"><input type="radio" name="g${i}" value="cada" hidden>Cada pet custou ${money(r.cost)}</label></div></div>`; }).join('')}`,
+    saveLabel: 'Corrigir',
+    onOpen: () => groups.forEach((_, i) => bindScopeLike('g' + i)),
+    onSave: async (fd) => {
+      groups.forEach((g, i) => {
+        const gid = uid();
+        const split = fd.get('g' + i) === 'total';
+        const cents = Math.round(Number(g[0].cost) * 100), part = Math.floor(cents / g.length), extra = cents - part * g.length;
+        g.forEach((r, j) => { r.groupId = gid; r.costChecked = true; if (split) { r.cost = (part + (j < extra ? 1 : 0)) / 100; r.notes = [r.notes, `Custo total dividido entre ${g.length} pets.`].filter(Boolean).join('\n'); } });
+      });
+      await save(); toast('Corrigido ✓'); render();
+    },
+  });
 }
 function openBudgetForm() {
   const b = state.settings.budgets || {};
@@ -1304,6 +1359,13 @@ function openRecordForm(rec) {
       <button type="button" class="chip" id="allPets">Todos</button></div></div>`;
   }
   body += fieldsHTML(T.fields, rec);
+  const costSplit = multi && rec.type !== 'despesa' && T.fields.some((f) => f.k === 'cost');
+  if (costSplit) {
+    const def = ['vacina', 'saude'].includes(rec.type) ? 'cada' : 'total';
+    body += `<div class="field"><label>Se marcar vários pets, o custo é:</label><div class="chips" style="flex-wrap:wrap">
+      <label class="chip ${def === 'total' ? 'active' : ''}"><input type="radio" name="costMode" value="total" ${def === 'total' ? 'checked' : ''} hidden>Total da compra (dividir entre eles)</label>
+      <label class="chip ${def === 'cada' ? 'active' : ''}"><input type="radio" name="costMode" value="cada" ${def === 'cada' ? 'checked' : ''} hidden>Valor de cada pet</label></div></div>`;
+  }
   if (!isNew && rec.nextDate && rec.type !== 'evento') body += `<label class="check"><input type="checkbox" name="done" ${rec.done ? 'checked' : ''}> Lembrete concluído</label>`;
   openModal({
     title: `${T.icon} ${isNew ? 'Novo registro' : 'Editar'}: ${T.label}${pet && !multi && !scoped ? ' · ' + pet.name : (!isNew && !pet && rec.type === 'despesa' ? ' · ' + scopeLabel(rec) : '')}`,
@@ -1315,6 +1377,7 @@ function openRecordForm(rec) {
       document.querySelectorAll('#keepFiles .thumb').forEach((t) => (t.querySelector('.x').onclick = (e) => {
         e.preventDefault(); const cb = t.querySelector('input'); cb.checked = !cb.checked; t.classList.toggle('removed', !cb.checked);
       }));
+      if (costSplit) { const rs = [...document.querySelectorAll('#modalBody input[name="costMode"]')]; rs.forEach((r) => (r.onchange = () => rs.forEach((x) => x.parentElement.classList.toggle('active', x.checked)))); }
       if (scoped) bindScopeChips((v) => { const pf = $('#petsField'); if (pf) pf.style.display = v === 'pets' ? '' : 'none'; });
       if (!multi) return;
       const boxes = [...document.querySelectorAll('#modalBody input[name="pets"]')];
@@ -1352,6 +1415,11 @@ function openRecordForm(rec) {
       }
       if (general) data.scope = scope;
       // gasto marcado para vários pets: o valor é dividido entre eles, para o total não contar em dobro
+      if (isNew && costSplit && petIds.length > 1 && data.cost && fd.get('costMode') === 'total') {
+        data.cost = Math.round((data.cost / petIds.length) * 100) / 100;
+        data.notes = [data.notes, `Custo total dividido entre ${petIds.length} pets.`].filter(Boolean).join('\n');
+      }
+      if (isNew && petIds.length > 1) data.groupId = uid();
       if (isNew && rec.type === 'despesa' && petIds.length > 1 && data.cost) {
         data.cost = Math.round((data.cost / petIds.length) * 100) / 100;
         data.notes = [data.notes, `Valor total dividido entre ${petIds.length} pets.`].filter(Boolean).join('\n');
