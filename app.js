@@ -311,14 +311,14 @@ function renderHome() {
       <div class="row" style="justify-content:center"><button class="btn primary" id="addPet">+ Cadastrar pet</button>
       <label class="btn">⬆️ Importar backup<input type="file" id="impHome" accept=".json,application/json" hidden></label></div></div>`;
   } else {
-    let petsHTML = `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2>
-      <button class="btn" id="goPesos" style="margin-bottom:10px">📈 Evolução do peso de todos</button><div class="grid pets">` + state.pets.map((p) => {
+    let petsHTML = `<h2>Seus pets <span class="badge">${state.pets.length}</span></h2><div class="grid pets">` + state.pets.map((p) => {
       const w = recsOf(p.id, 'peso')[0];
       return `<button class="card pet-card ${petColor(p)}" data-pet="${p.id}">${avatarHTML(p)}
         <div><div class="name">${esc(p.name)}</div>
         <div class="muted small">${esc([p.breed || p.species, age(p.birth)].filter(Boolean).join(' · '))}</div>
         ${w ? `<div class="muted small">${String(w.kg).replace('.', ',')} kg</div>` : ''}</div></button>`;
     }).join('') + `</div>`;
+    html += `<button class="btn primary" id="goPesos" style="width:100%;margin:4px 0 8px">📈 Gráfico de peso de todos os pets</button>`;
     html += driveHomeBanner();
     const late = rem.filter((x) => x.when < today());
     if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
@@ -1428,7 +1428,20 @@ async function notifyDue(force) {
 let installEvt;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
 $('#installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').hidden = true; };
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
+  // Quando chega versão nova, recarrega sozinho (só se já havia uma versão antes)
+  let reloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true; location.reload();
+  });
+}
 
 /* ---------------- Início ---------------- */
 (async function start() {
