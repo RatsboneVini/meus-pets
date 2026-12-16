@@ -348,12 +348,13 @@ function annivText(a) {
 /* ================= Início ================= */
 function homeTopExtras() {
   const due = houseList().filter((t) => houseDue(t) <= today()).length;
-  return `<div class="quick">
-    <button class="btn" id="qDiario">📓 Diário rápido</button>
-    <button class="btn" id="qRotina">🏠 Rotina da casa${due ? ` <span class="badge warn">${due}</span>` : ''}</button>
-    <button class="btn" id="goPesos">📈 Peso de todos</button>
-    <button class="btn" id="qResumo">📊 Resumo do mês</button>
-    </div>`;
+  const tile = (id, ic, lbl, cls, badge = '') => `<button class="sc ${cls}" id="${id}"><span class="sc-i">${ic}</span><span class="sc-l">${lbl}</span>${badge}</button>`;
+  return `<div class="shortcuts">
+    ${tile('qDiario', '📓', 'Diário rápido', 'c1')}
+    ${tile('qRotina', '🏠', 'Rotina da casa', 'c3', due ? `<span class="sc-b">${due}</span>` : '')}
+    ${tile('goPesos', '📈', 'Peso de todos', 'c2')}
+    ${tile('qResumo', '📊', 'Resumo do mês', 'c5')}
+  </div>`;
 }
 /* Tela Pets: avisos, datas especiais e (depois) os cards */
 function petsTopExtras() {

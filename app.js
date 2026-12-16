@@ -81,7 +81,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast.h);
-  toast.h = setTimeout(() => t.classList.remove('show'), 2200);
+  toast.h = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
 /* ---------------- Tipos de registro ---------------- */
@@ -344,7 +344,7 @@ function groupReminders(list) {
 function reminderList(list, showPet = true) {
   return `<div class="list">${(showPet ? groupReminders(list) : list.map((x) => [x])).map((g) => reminderItem(g, showPet)).join('')}</div>`;
 }
-function reminderItem(g, showPet = true) {
+function reminderItem(g, showPet = true, compact = false) {
   const x = g[0];
   const d = diffDays(x.when, today());
   const badge = d < 0 ? `<span class="badge bad">Atrasado · ${relDays(x.when)}</span>`
@@ -353,8 +353,8 @@ function reminderItem(g, showPet = true) {
   return `<div class="item" ${g.length === 1 ? `data-rec="${x.r.id}"` : ''}>
     ${icoHTML(x.r)}
     <div class="body"><div class="t">${esc(reminderLabel(x))}</div>
-      <div class="s">${showPet ? `<b>${esc(names)}</b> · ` : ''}${fmtD(x.when)}${x.r.time ? ' às ' + esc(x.r.time) : ''}</div></div>
-    <div class="right">${badge}<div style="margin-top:6px"><button class="btn sm" data-done="${g.map((y) => y.r.id).join(',')}">✓ Feito</button></div></div>
+      <div class="s">${showPet ? `<b>${esc(names)}</b>${compact && !x.r.time ? '' : ' · '}` : ''}${compact ? (x.r.time ? 'às ' + esc(x.r.time) : '') : fmtD(x.when) + (x.r.time ? ' às ' + esc(x.r.time) : '')}</div></div>
+    <div class="right">${compact ? '' : badge}<div style="margin-top:6px"><button class="btn sm" data-done="${g.map((y) => y.r.id).join(',')}">✓ Feito</button></div></div>
   </div>`;
 }
 function bindItems(root = view) {
@@ -366,31 +366,68 @@ function bindItems(root = view) {
 
 function renderHome() {
   setChrome('Meus Pets');
+  if (!state.pets.length) { view.innerHTML = petsEmptyHTML(); bindPetsEmpty(); return; }
   const rem = reminders();
+  const late = rem.filter((x) => x.when < today());
   const soon = rem.filter((x) => x.when >= today() && diffDays(x.when, today()) <= 14);
-  let html = '';
-  if (!state.pets.length) {
-    html = petsEmptyHTML();
-  } else {
-    html += homeTopExtras();
-    const late = rem.filter((x) => x.when < today());
-    if (late.length) html += `<h2>Atrasados</h2>` + reminderList(late);
-    html += `<h2>Próximos 14 dias</h2>`;
-    html += soon.length ? reminderList(soon)
-      : `<p class="muted">Nada pendente nos próximos dias. 🎉</p>`;
-    const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
-    const doses = typeof dosesSectionHTML === 'function' ? dosesSectionHTML() : '';
-    if (meds.length || doses) {
-      html += `<h2>Medicamentos em uso</h2>` + (meds.length ? `<div class="list">` + meds.map((r) => `<div class="item" data-rec="${r.id}">
-        ${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
-        <div class="s">${esc(petById(r.petId).name)}${r.freq ? ' · ' + esc(r.freq) : ''} · ${esc(medStatus(r).label)}</div></div></div>`).join('') + `</div>` : '') + doses;
-    }
+  const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
+  let html = homeHelloHTML(late, soon) + homeTopExtras();
+  // Próximos dias, agrupado por dia
+  html += `<div class="sec-h"><h2>📅 Próximos dias</h2>${late.length ? `<span class="badge bad">${late.length} atrasado(s)</span>` : ''}<a href="#agenda" class="sec-link">Agenda ›</a></div>`;
+  if (late.length || soon.length) {
+    const groups = [];
+    if (late.length) groups.push(['Atrasados', late, 'bad']);
+    const byDay = {};
+    soon.forEach((x) => (byDay[x.when] = byDay[x.when] || []).push(x));
+    Object.keys(byDay).sort().forEach((d) => groups.push([dayLabel(d), byDay[d], '']));
+    html += `<div class="card day-card">${groups.map(([lbl, list, cls]) => `<div class="day-h ${cls}">${esc(lbl)}</div>
+      <div class="list compact">${groupReminders(list).map((g) => reminderItem(g, true, cls !== 'bad')).join('')}</div>`).join('')}</div>`;
+  } else html += `<div class="card day-card empty-line">Nada pendente nos próximos 14 dias. 🎉</div>`;
+  // Medicamentos em uso, com as doses de hoje em cada um
+  const doses = typeof dosesFor === 'function' ? dosesFor(today()) : [];
+  const oldDoses = typeof dosesFor === 'function' ? dosesFor(addDays(today(), -1)).filter((d) => doseState(d) === 'esquecida') : [];
+  if (meds.length) {
+    const given = doses.filter((d) => d.given).length;
+    html += `<div class="sec-h"><h2>💊 Medicamentos em uso</h2>${doses.length ? `<span class="badge ${given === doses.length ? 'good' : ''}">${given}/${doses.length} doses hoje</span>` : ''}</div>
+      <div class="card med-card">${meds.map((r) => {
+        const p = petById(r.petId);
+        const mine = oldDoses.filter((d) => d.r.id === r.id).concat(doses.filter((d) => d.r.id === r.id));
+        return `<div class="med-row"><div class="med-main" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
+          <div class="s">${typeof dot === 'function' ? dot(p) : ''}<b>${esc(p.name)}</b> · ${esc(medStatus(r).label)}</div></div></div>
+          ${mine.length ? `<div class="dose-chips">${mine.map((d) => { const st = doseState(d);
+            return `<button class="dchip ${st}" data-dchip="${d.r.id}|${d.key}|${st}">${st === 'dada' ? '✓ ' : st === 'esquecida' ? '⚠️ ' : ''}${d.day < today() ? 'ontem ' : ''}${d.t}</button>`; }).join('')}</div>` : ''}</div>`;
+      }).join('')}${doses.length ? '<div class="small muted" style="margin-top:6px">Toque no horário quando der a dose. Tocar de novo desfaz.</div>' : ''}</div>`;
   }
   view.innerHTML = html;
-  bindPetsEmpty();
   bindItems();
   bindHomeExtras();
-  if (state.pets.length) fab(() => quickAddAny(), 'Novo registro');
+  view.querySelectorAll('[data-dchip]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const [id, k, st] = b.dataset.dchip.split('|');
+    if (st === 'dada' || st === 'pulada') { setDose(id, k, null); toast('Dose desfeita'); } else { setDose(id, k, new Date().toISOString()); toast('Dose registrada 💊'); }
+  }));
+  fab(() => quickAddAny(), 'Novo registro');
+}
+function dayLabel(d) {
+  const n = diffDays(d, today());
+  if (n === 0) return 'Hoje';
+  if (n === 1) return 'Amanhã';
+  const s = parseD(d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  return s[0].toUpperCase() + s.slice(1);
+}
+function homeHelloHTML(late, soon) {
+  const h = new Date().getHours();
+  const hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const d = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const doses = typeof dosesFor === 'function' ? dosesFor(today()) : [];
+  const left = doses.filter((x) => !x.given && !x.skipped).length;
+  const todayN = soon.filter((x) => x.when === today()).length;
+  const bits = [];
+  if (late.length) bits.push(`${late.length} atrasado${late.length > 1 ? 's' : ''}`);
+  if (todayN) bits.push(`${todayN} para hoje`);
+  if (left) bits.push(`${left} dose${left > 1 ? 's' : ''} de remédio`);
+  return `<div class="hello"><div class="hello-t">${hi}! 🐾</div><div class="hello-d">${d[0].toUpperCase() + d.slice(1)}</div>
+    <div class="hello-s">${bits.length ? 'Hoje: ' + bits.join(' · ') : 'Tudo em dia com os ' + state.pets.length + ' pets 💕'}</div></div>`;
 }
 function petsEmptyHTML() {
   return `<div class="empty"><div class="big">🐾</div><h2>Bem-vindo!</h2>
