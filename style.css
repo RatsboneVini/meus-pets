@@ -397,3 +397,6 @@ details summary { cursor: pointer; }
 .minis b { font-size: .75rem; margin-left: 3px; }
 .tlegend { margin-top: 10px; }
 .chip .avatar.mini { display: inline-grid; vertical-align: middle; margin: 0 2px 0 -4px; border: 0; }
+.emo { display: inline-flex; vertical-align: -0.18em; margin-right: 1px; }
+.emo .phi.inl { vertical-align: 0; }
+.btn.primary .emo, .chip.active .emo { color: inherit; }
