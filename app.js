@@ -1222,10 +1222,14 @@ function renderConfig() {
   <div class="card small"><p style="margin-top:0"><b>Android (Chrome):</b> menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".</p>
     <p><b>iPhone (Safari):</b> botão Compartilhar → "Adicionar à Tela de Início".</p>
     <p style="margin-bottom:0"><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p></div>
+  <h2>✉️ Fale conosco</h2>
+  <div class="card stack"><p class="small muted" style="margin:0">Tem uma dúvida, sugestão, reclamação ou elogio? Escreva para a gente.</p>
+    <div class="row"><button class="btn primary" id="talk">✉️ Enviar mensagem</button></div></div>
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
   <p class="muted small" style="margin-top:24px">Meus Pets · versão 1.0 · funciona offline</p>`;
   bindDriveSection(); bindSpeciesSettings();
+  $('#talk').onclick = openFeedback;
   $('#exp').onclick = exportBackup;
   $('#imp').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
   $('#notif').onclick = enableNotifications;
@@ -1947,6 +1951,51 @@ function exportCSV(recs) {
    Usa a conta Google que a pessoa escolher ao conectar (pode ser qualquer uma).
    O app só enxerga os arquivos que ele mesmo criou no Drive (permissão drive.file). */
 const GOOGLE_CLIENT_ID = '';
+
+/* ---------------- Fale conosco ----------------
+   Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
+   cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
+const FEEDBACK_KEY = '';
+const APP_VER = 'v35';
+const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
+function openFeedback(kind) {
+  if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
+  const k0 = FEEDBACK_KINDS[kind] ? kind : 'Sugestão';
+  openModal({
+    title: '✉️ Fale conosco', saveLabel: 'Enviar',
+    body: `<div class="field"><label>Sobre o quê?</label><div class="chips" style="flex-wrap:wrap">${Object.entries(FEEDBACK_KINDS).map(([k, e]) =>
+        `<label class="chip ${k === k0 ? 'active' : ''}"><input type="radio" name="kind" value="${k}" ${k === k0 ? 'checked' : ''} hidden><span class="emo">${e}</span> ${k}</label>`).join('')}</div></div>
+      ${fieldHTML({ k: 'message', label: 'Sua mensagem', t: 'textarea', req: true })}
+      ${fieldHTML({ k: 'name', label: 'Seu nome (opcional)', t: 'text' })}
+      ${fieldHTML({ k: 'email', label: 'Seu e-mail, se quiser resposta (opcional)', t: 'email' })}
+      <input type="checkbox" name="botcheck" hidden tabindex="-1" autocomplete="off">
+      <p class="small muted" style="margin:0">Vai só o que você escrever aqui, com a versão do app. Os dados dos seus pets não são enviados.</p>`,
+    onOpen: () => {
+      const radios = [...document.querySelectorAll('#modalBody input[name="kind"]')];
+      radios.forEach((r) => (r.onchange = () => radios.forEach((x) => x.parentElement.classList.toggle('active', x.checked))));
+      setTimeout(() => $('#f_message')?.focus(), 50);
+    },
+    onSave: async (fd) => {
+      const msg = String(fd.get('message') || '').trim();
+      if (msg.length < 3) { toast('Escreva sua mensagem'); return false; }
+      if (fd.get('botcheck')) return true;
+      if (!navigator.onLine) { toast('Sem internet. Tente de novo quando conectar'); return false; }
+      const kind = fd.get('kind') || 'Sugestão', name = String(fd.get('name') || '').trim(), email = String(fd.get('email') || '').trim();
+      const btn = $('#modalSave'); btn.disabled = true; btn.textContent = 'Enviando…';
+      try {
+        const body = { access_key: FEEDBACK_KEY, subject: `Meus Pets · ${kind}`, from_name: name || 'Usuário do Meus Pets', tipo: kind, message: msg,
+          nome: name || '(não informado)', versao: APP_VER, aparelho: navigator.userAgent.slice(0, 160) };
+        if (email) body.email = email;
+        const r = await fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.success) throw new Error(j.message || r.status);
+        toast('Mensagem enviada. Obrigado! 💕'); return true;
+      } catch (e) {
+        console.warn('feedback', e); toast('Não foi possível enviar agora. Tente de novo mais tarde'); return false;
+      } finally { btn.disabled = false; btn.textContent = 'Enviar'; }
+    },
+  });
+}
 const DRIVE_FILE = 'meus-pets-backup.json';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid email';
 let gToken = null, gExpiry = 0, gisLoading = null, driveTimer = null, driveBusy = false;
