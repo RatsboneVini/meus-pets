@@ -119,11 +119,11 @@ h2:first-child { margin-top: 4px; }
 .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; white-space: nowrap; cursor: pointer; font-size: .9rem; }
 .chip.active { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); font-weight: 700; }
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
-.stat { background: var(--p2); border-radius: 18px; padding: 12px 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--p2); border-radius: 18px; padding: 12px 14px; min-width: 0; }
 .stat:nth-child(2) { background: var(--p3); }
 .stat:nth-child(3) { background: var(--p5); }
-.stat .v { font-size: 1.3rem; font-weight: 800; }
+.stat .v { font-size: clamp(1.05rem, 5.2vw, 1.3rem); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat .l { color: var(--ink) !important; opacity: .7; }
 .stat .l { font-size: .8rem; color: var(--muted); }
 
