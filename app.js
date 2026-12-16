@@ -116,6 +116,23 @@ function migrateCats() {
   }
 }
 
+/* Marcas: lembra as já usadas e se os pets gostaram */
+const BRAND_RATINGS = ['😻 Amaram', '🙂 Gostaram', '😐 Mais ou menos', '🙀 Não gostaram', '🤔 Ainda não sei'];
+function knownBrands() {
+  const b = new Set();
+  state.records.forEach((r) => r.brand && b.add(r.brand.trim()));
+  state.stock.forEach((it) => it.brand && b.add(it.brand.trim()));
+  return [...b].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+}
+const BRAND_FIELD = { k: 'brand', label: 'Marca', t: 'text', ph: 'ex: Golden, Pipicat', half: true, get list() { return knownBrands(); } };
+function knownShops() {
+  const b = new Set();
+  state.records.forEach((r) => r.shop && b.add(r.shop.trim()));
+  state.stock.forEach((it) => it.shop && b.add(it.shop.trim()));
+  return [...b].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+}
+const SHOP_FIELD = { k: 'shop', label: 'Loja', t: 'text', ph: 'ex: Petz, Cobasi, Shopee', half: true, get list() { return knownShops(); } };
+const RATING_FIELD = { k: 'liked', label: 'Eles gostaram?', t: 'select', opts: BRAND_RATINGS, half: true };
 const TYPES = {
   peso: {
     label: 'Peso', plural: 'Peso', icon: '⚖️',
@@ -168,7 +185,7 @@ const TYPES = {
   despesa: {
     label: 'Gasto', plural: 'Gastos', icon: '💰',
     fields: [{ k: 'category', label: 'Categoria', t: 'select', opts: EXP_CAT_NAMES, req: true },
-      { k: 'name', label: 'Descrição', t: 'text' }, { ...F.date, label: 'Data da compra' },
+      { k: 'name', label: 'Descrição', t: 'text' }, BRAND_FIELD, RATING_FIELD, SHOP_FIELD, { ...F.date, label: 'Data da compra', half: true },
       { ...F.cost, label: 'Valor total (R$)', req: true, half: true }, { k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', step: '1', ph: '1', half: true }, F.notes],
     title: (r) => r.name || r.category,
   },
@@ -469,7 +486,7 @@ function recordItem(r, showWho = false) {
   else sub.push(fmtD(r.date) + (r.time ? ' às ' + r.time : ''));
   if (r.nextDate && r.type !== 'evento') sub.push((r.done ? '✓ ' : 'Próx.: ') + fmtD(r.nextDate));
   if (r.vet) sub.push(r.vet);
-  if (r.type === 'despesa') sub.push(r.category);
+  if (r.type === 'despesa') sub.push(r.category, r.brand && '🏷️ ' + r.brand, r.liked, r.shop && '🛒 ' + r.shop);
   const right = Number(r.cost) > 0 ? money(r.cost) : '';
   return `<div class="item ${r.done ? 'done' : ''}" data-rec="${r.id}">${icoHTML(r)}
     <div class="body"><div class="t">${esc(T.title(r))}</div><div class="s">${esc(sub.filter(Boolean).join(' · '))}</div>
@@ -889,10 +906,32 @@ function renderGastos() {
       return `<button class="mcol ${m === selM ? 'sel' : ''} ${m > thisM ? 'fut' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace('R$', '').trim().replace(/,\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
     }).join('')}</div></div><p class="muted small">Toque num mês para ver os gastos dele.</p>`;
   }
+  // lojas no período
+  const shops = {};
+  inP.filter((r) => !f.cat || finCategory(r) === f.cat).forEach((r) => { const k = (r.shop || '').trim(); if (!k) return; const s2 = shops[k.toLowerCase()] || (shops[k.toLowerCase()] = { name: k, total: 0, n: 0 }); s2.total += Number(r.cost); s2.n++; });
+  const sl = Object.values(shops).sort((a, b) => b.total - a.total);
+  if (sl.length) h += `<h2>🛒 Por loja · ${esc(perLabel)}</h2><div class="card">${sl.map((x) => `<div class="cat-row" style="cursor:default"><span class="cn">🛒 ${esc(x.name)}</span>
+    <div class="bar-wrap"><div class="bar" style="width:${(x.total / sl[0].total) * 100}%"></div></div><span class="cv"><b>${money(x.total)}</b><small>${x.n} compra(s)</small></span></div>`).join('')}</div>`;
+  // marcas (todas as compras, sem filtro de período)
+  const brands = {};
+  state.records.filter((r) => r.brand && okPet(r) && (!f.cat || finCategory(r) === f.cat)).forEach((r) => {
+    const k = r.brand.trim().toLowerCase();
+    const b = brands[k] || (brands[k] = { name: r.brand.trim(), n: 0, total: 0, last: null, cats: new Set(), liked: null, likedDate: '' });
+    b.n++; b.total += Number(r.cost) || 0; b.cats.add(finCategory(r));
+    if (!b.last || r.date > b.last.date) b.last = r;
+    if (r.liked && (r.date || '') >= b.likedDate) { b.liked = r.liked; b.likedDate = r.date || ''; }
+  });
+  const bl = Object.values(brands).sort((a, b) => (b.last?.date || '').localeCompare(a.last?.date || ''));
+  if (bl.length) h += `<h2>🏷️ Marcas que você já comprou</h2><div class="list">${bl.map((b) => `<div class="item" data-rec="${b.last.id}">
+    <div class="ico c6">${b.liked ? b.liked.split(' ')[0] : '🏷️'}</div><div class="body"><div class="t">${esc(b.name)}</div>
+    <div class="s">${esc([...b.cats].join(', '))} · ${b.n} compra(s) · última em ${fmtD(b.last.date)}${b.last.name ? ' (' + esc(b.last.name) + ')' : ''}</div>
+    <div class="s">${b.liked ? esc(b.liked) : '<span class="muted">Ainda não disse se gostaram. Toque para avaliar.</span>'}</div></div>
+    <div class="right"><b>${money(b.total)}</b></div></div>`).join('')}</div>`;
   // lançamentos
   h += `<h2>Lançamentos${f.cat ? ` · ${catIcon(f.cat)} ${esc(f.cat)} <button class="chip" id="gClearCat">✕ limpar</button>` : ''}${f.cat ? ` <span class="badge">${money(total)}</span>` : ''}</h2>` + (recs.length ? `<div class="list">${recs.map((r) =>
     `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
-      <div class="s">${esc(whoLabel(r))} · ${catIcon(finCategory(r))} ${esc(finCategory(r))} · ${r._parcel ? `parcela ${r._parcel} · comprado em ${fmtD(r._src.date)}` : fmtD(r.date)}</div></div>
+      <div class="s">${esc(whoLabel(r))} · ${catIcon(finCategory(r))} ${esc(finCategory(r))} · ${r._parcel ? `parcela ${r._parcel} · comprado em ${fmtD(r._src.date)}` : fmtD(r.date)}</div>
+      ${r.brand || r.shop ? `<div class="s">${[r.brand && '🏷️ ' + esc(r.brand) + (r.liked ? ' ' + esc(r.liked.split(' ')[0]) : ''), r.shop && '🛒 ' + esc(r.shop)].filter(Boolean).join(' · ')}</div>` : ''}</div>
       <div class="right"><b>${money(r.cost)}</b>${r._parcel ? `<div class="small muted">de ${money(r._src.cost)}</div>` : ''}</div></div>`).join('')}</div>`
     : `<p class="muted">Nenhum gasto no período.</p>`);
   h += `<div class="row" style="margin-top:14px"><button class="btn sm" id="csv">⬇️ Exportar planilha (CSV)</button></div>`;
@@ -1020,7 +1059,9 @@ function openContactForm(c) {
 const STOCK_KINDS = { 'Ração': '🥣', 'Ração úmida / sachê': '🥫', 'Areia': '🪣', 'Petisco': '🍪', 'Medicamento': '💊', 'Tapete higiênico': '🧻', 'Outro': '📦' };
 const STOCK_FIELDS = [
   { k: 'kind', label: 'Tipo', t: 'select', opts: Object.keys(STOCK_KINDS), req: true, half: true },
-  { k: 'name', label: 'Produto / marca', t: 'text', req: true, half: true },
+  { k: 'name', label: 'Produto', t: 'text', req: true, half: true },
+  BRAND_FIELD,
+  { ...RATING_FIELD },
   { k: 'qty', label: 'Quantidade comprada', t: 'number', req: true, half: true },
   { k: 'unit', label: 'Unidade', t: 'select', opts: ['kg', 'g', 'L', 'mL', 'pacotes', 'sachês', 'unidades'], req: true, half: true },
   { k: 'since', label: 'Data de compra', t: 'date', req: true, half: true },
@@ -1029,7 +1070,7 @@ const STOCK_FIELDS = [
   { k: 'dailyUnit', label: 'Unidade do consumo', t: 'select', opts: ['g', 'kg', 'mL', 'L', 'pacotes', 'sachês', 'unidades'], half: true },
   { k: 'alertQty', label: 'Avisar quando restar (quantidade)', t: 'number', ph: 'ex: 2', half: true },
   { k: 'alertDays', label: 'ou quando faltar (dias)', t: 'number', ph: 'ex: 7', half: true },
-  { k: 'shop', label: 'Onde compra', t: 'text' },
+  { ...SHOP_FIELD, label: 'Loja onde compra', half: false },
   { k: 'notes', label: 'Observações', t: 'textarea' },
 ];
 /* Consumo diário convertido para a unidade do estoque (ex.: 150 g/dia num saco em kg = 0,15 kg/dia) */
@@ -1061,7 +1102,7 @@ function stockItemHTML(it, i = 0) {
   const badge = st.out ? '<span class="badge bad">Acabou</span>' : st.low ? `<span class="badge warn">${st.days === Infinity ? 'Acabando' : `Acaba ${st.days === 0 ? 'hoje' : `em ${st.days} dia(s)`}`}</span>`
     : st.days === Infinity ? '' : `<span class="badge">~${st.days} dias</span>`;
   return `<div class="item" data-stock="${it.id}"><div class="ico c${(i % 6) + 1}">${STOCK_KINDS[it.kind] || '📦'}</div>
-    <div class="body"><div class="t">${esc(it.name)}</div>
+    <div class="body"><div class="t">${esc(it.name)}${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}${it.liked ? ` <span class="small">${esc(it.liked.split(' ')[0])}</span>` : ''}</div>
       <div class="s">${esc(it.kind)} · resta ~${esc(st.leftLabel)}${Number(it.lasts) > 0 ? ` · dura ${it.lasts} dias` : it.daily ? ` · usa ${String(it.daily).replace('.', ',')} ${esc(it.dailyUnit || it.unit)}/dia` : ''}${it.buyDate ? ` · comprado em ${fmtD(it.buyDate)}` : ''}${st.endDate ? ' · até ' + fmtD(st.endDate) : ''}</div>
       <div style="height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${st.low ? 'var(--warn)' : 'var(--btn)'}"></div></div>
     </div>
@@ -1115,6 +1156,8 @@ function openRestock(it) {
     title: `🛒 Comprei: ${it.name}`,
     body: `<p class="muted small" style="margin-top:0">Agora resta ~${esc(st.leftLabel)}.</p>
       ${fieldHTML({ k: 'add', label: `Quanto comprou (${it.unit})`, t: 'number', req: true }, '')}
+      <div class="field-row">${fieldHTML({ ...BRAND_FIELD, label: 'Marca (troque se comprou outra)' }, it.brand)}${fieldHTML(RATING_FIELD, it.liked)}</div>
+      ${fieldHTML({ ...SHOP_FIELD, label: 'Loja', half: false }, it.shop)}
       <div class="field-row">${fieldHTML({ k: 'cost', label: 'Quanto pagou no total (R$) · opcional, entra nos Gastos', t: 'money' }, '')}
       ${fieldHTML({ k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', ph: '1' }, '')}</div>
       ${fieldHTML({ k: 'buyDate', label: 'Data da compra', t: 'date', req: true }, today())}
@@ -1134,9 +1177,11 @@ function openRestock(it) {
       it.buyQty = it.qty; it.buyDate = it.updated;
       const scope = fd.get('scope') || 'geral';
       it.scope = scope;
+      it.brand = (fd.get('brand') || '').toString().trim() || null; it.liked = fd.get('liked') || null;
+      it.shop = (fd.get('shop') || '').toString().trim() || it.shop || null;
       if (cost > 0) {
         const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Tapete higiênico': 'Tapete higiênico' }[it.kind] || 'Outros';
-        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
+        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, name: it.name, brand: it.brand || null, liked: it.liked || null, shop: it.shop || null, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
       }
       await save(); toast('Estoque atualizado'); render();
     },
@@ -1497,7 +1542,7 @@ async function importData(data) {
   }
 }
 function exportCSV(recs) {
-  const rows = [['Data', 'Pet / para quem', 'Categoria', 'Descrição', 'Parcela', 'Valor']].concat(recs.map((r) => [fmtD(r.date), whoLabel(r).replace(/^\S+ /, ''), finCategory(r), TYPES[r.type].title(r), r._parcel || 'à vista', String(r.cost).replace('.', ',')]));
+  const rows = [['Data', 'Pet / para quem', 'Categoria', 'Descrição', 'Marca', 'Loja', 'Gostaram?', 'Parcela', 'Valor']].concat(recs.map((r) => [fmtD(r.date), whoLabel(r).replace(/^\S+ /, ''), finCategory(r), TYPES[r.type].title(r), r.brand || '', r.shop || '', r.liked || '', r._parcel || 'à vista', String(r.cost).replace('.', ',')]));
   const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   download(`gastos-pets-${today()}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }
