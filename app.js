@@ -1305,7 +1305,7 @@ function renderConfig() {
   $('#ics').onclick = exportICS;
   view.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = async () => { state.settings.theme = b.dataset.theme; applyTheme(); await save(); renderConfig(); }));
   $('#wipe').onclick = async () => {
-    if (!confirm('Apagar TODOS os pets e registros deste aparelho? Isso não pode ser desfeito.')) return;
+    if (!(await appConfirm('Todos os pets e registros deste aparelho serão apagados. Isso não pode ser desfeito.', { title: 'Apagar tudo?', ok: 'Apagar tudo', danger: true }))) return;
     state = { pets: [], records: [], contacts: [], stock: [], settings: {} };
     for (const k of await fileKeys()) await fileDel(k);
     await save(); toast('Dados apagados'); go('home');
@@ -1643,13 +1643,27 @@ function applyTheme() {
 
 /* ---------------- Formulários ---------------- */
 const modal = $('#modal');
+/* ---------- Janela de confirmação do próprio app (no lugar do confirm do navegador) ---------- */
+function appConfirm(text, { title = '', ok = 'Sim', cancel = 'Cancelar', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog'); d.className = 'app-confirm';
+    d.innerHTML = `<div class="ac-box">${title ? `<h3>${esc(title)}</h3>` : ''}<p>${esc(text).replace(/\n/g, '<br>')}</p>
+      <div class="ac-actions"><button type="button" class="btn ghost" data-v="0">${esc(cancel)}</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-v="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(d);
+    let done = false; const end = (v) => { if (done) return; done = true; d.close(); d.remove(); resolve(v); };
+    d.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => end(b.dataset.v === '1')));
+    d.addEventListener('cancel', (e) => { e.preventDefault(); end(false); });
+    d.addEventListener('click', (e) => { if (e.target === d) end(false); });
+    d.showModal();
+  });
+}
 function openModal({ title, body, onSave, onDelete, saveLabel = 'Salvar', onOpen }) {
   $('#modalTitle').textContent = title;
   $('#modalBody').innerHTML = body;
   $('#modalSave').textContent = saveLabel;
   $('#modalSave').hidden = !onSave;
   $('#modalDelete').hidden = !onDelete;
-  $('#modalDelete').onclick = async () => { if (confirm('Excluir este item?')) { await onDelete(); modal.close(); } };
+  $('#modalDelete').onclick = async () => { if (await appConfirm('Este item será apagado.', { title: 'Excluir?', ok: 'Excluir', danger: true })) { await onDelete(); modal.close(); } };
   $('#modalCancel').onclick = () => modal.close();
   $('#modalForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -1758,7 +1772,7 @@ function openPetForm(pet) {
       await save(); toast('Pet salvo ✓'); pet ? render() : go('pet/' + data.id);
     },
     onDelete: pet ? async () => {
-      if (!confirm(`Excluir ${pet.name} e todos os registros dele(a)?`)) return;
+      if (!(await appConfirm(`${pet.name} e todos os registros dele(a) serão apagados.`, { title: 'Excluir pet?', ok: 'Excluir', danger: true }))) return;
       for (const r of state.records.filter((r) => r.petId === pet.id)) for (const fid of recFiles(r)) await fileDel(fid);
       state.records = state.records.filter((r) => r.petId !== pet.id);
       state.pets = state.pets.filter((x) => x.id !== pet.id);
@@ -2021,7 +2035,7 @@ async function importData(data) {
   {
     if (data.app !== 'meus-pets' || !data.state) throw new Error('formato');
     const mode = state.pets.length
-      ? (confirm('Juntar o backup com os dados atuais?\n\nOK = juntar (mantém o que já está aqui)\nCancelar = substituir tudo pelo backup') ? 'merge' : 'replace')
+      ? ((await appConfirm('Quer juntar o backup com o que já está no app, ou trocar tudo pelo backup?', { title: 'Importar backup', ok: 'Juntar', cancel: 'Substituir tudo' })) ? 'merge' : 'replace')
       : 'replace';
     if (mode === 'replace') {
       for (const k of await fileKeys()) await fileDel(k);
@@ -2054,7 +2068,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v50';
+const APP_VER = 'v51';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
@@ -2185,7 +2199,7 @@ async function driveConnect() {
     if (found) {
       cfg.fileId = found.id;
       await kvSet('state', state);
-      if (confirm(`Já existe um backup no Drive de ${u.email} (salvo em ${new Date(found.modifiedTime).toLocaleString('pt-BR')}).\n\nQuer trazer esses dados para este aparelho?`)) {
+      if (await appConfirm(`Já existe um backup no Drive de ${u.email} (salvo em ${new Date(found.modifiedTime).toLocaleString('pt-BR')}). Quer trazer esses dados para este aparelho?`, { title: 'Backup encontrado', ok: 'Trazer dados', cancel: 'Agora não' })) {
         return driveRestore();
       }
     }
@@ -2209,7 +2223,7 @@ async function driveRestore() {
   } catch (e) { console.error(e); toast('Não foi possível restaurar: ' + e.message); }
 }
 async function driveDisconnect() {
-  if (!confirm('Parar o backup automático no Google Drive? O arquivo que já está no Drive continua lá.')) return;
+  if (!(await appConfirm('O arquivo que já está no Drive continua lá.', { title: 'Parar o backup automático?', ok: 'Parar backup' }))) return;
   try { if (gToken && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(gToken, () => {}); } catch {}
   gToken = null;
   const cfg = driveCfg(); cfg.enabled = false; cfg.fileId = null; cfg.email = null;

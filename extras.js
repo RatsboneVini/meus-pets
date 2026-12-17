@@ -1412,7 +1412,7 @@ function openFoodCalc(p) {
         const m = stockFoodMonthly(it);
         if (m != null && m > 0 && m !== Number(it.monthly)) {
           const who = state.pets.filter((x) => x.food && (x.food.stockId === id || x.food.wetStockId === id)).map((x) => x.name).join(', ');
-          const ok = !Number(it.monthly) || confirm(`Atualizar o consumo de "${stockTitle(it)}" no Estoque de ${String(it.monthly).replace('.', ',')} para ${String(m).replace('.', ',')} ${it.unit} por mês?\n\nÉ a soma dos pets ligados a ela: ${who}. Se outros pets também comem, ligue cada um antes.`);
+          const ok = !Number(it.monthly) || await appConfirm(`Atualizar o consumo de "${stockTitle(it)}" no Estoque de ${String(it.monthly).replace('.', ',')} para ${String(m).replace('.', ',')} ${it.unit} por mês?\n\nÉ a soma dos pets ligados a ela: ${who}. Se outros pets também comem, ligue cada um antes.`);
           if (ok) { it.monthly = m; msgs.push(`${stockTitle(it)}: ${String(m).replace('.', ',')} ${it.unit}/mês`); }
         }
         else if (m == null) msgs.push(`${stockTitle(it)}: unidade "${it.unit}" não dá para calcular, use kg ou g`);
@@ -1816,7 +1816,7 @@ function actCardHTML(id) {
 }
 function openTimer(petId) {
   let t = actTimer();
-  if (t && petId && t.petId !== petId) { const o = petById(t.petId); if (!confirm(`Já tem um cronômetro rodando${o ? ' para ' + o.name : ''}. Abrir ele?`)) return; }
+  if (t && petId && t.petId !== petId) { const o = petById(t.petId); appConfirm(`Já tem um cronômetro rodando${o ? ' para ' + o.name : ''}.`, { title: 'Cronômetro em andamento', ok: 'Abrir ele', cancel: 'Voltar' }).then((y) => y && openTimer()); return; }
   let pid = t ? t.petId : petId || (state.pets.length === 1 ? state.pets[0].id : null), kind = t ? t.kind : 'Passeio', iv = null;
   const body = `${!t && !petId && state.pets.length > 1 ? `<div class="field"><label>Qual pet?</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) => `<label class="chip"><input type="radio" name="tpet" value="${p.id}" hidden>${petIcon(p)} ${esc(p.name)}</label>`).join('')}</div></div>` : pid ? `<p style="margin-top:0"><b>${esc(petById(pid).name)}</b></p>` : ''}
     <div class="field"><label>O quê</label><div class="chips" style="flex-wrap:wrap">${ACT_KINDS.map(([k, e]) => `<label class="chip ${k === kind ? 'active' : ''}"><input type="radio" name="tkind" value="${k}" ${k === kind ? 'checked' : ''} hidden>${e} ${k}</label>`).join('')}</div></div>
@@ -1845,7 +1845,7 @@ function openTimer(petId) {
       state.records.push({ id: uid(), type: 'atividade', petId: c.petId, created: Date.now(), date: c.date, time: c.time, min, kind: c.kind });
       setActTimer(null); clearInterval(iv); modal.close(); await save(); toast(`${c.kind}: ${fmtMin(min)} salvo ✓`); render();
     };
-    $('#tDiscard').onclick = () => { if (!confirm('Descartar este tempo?')) return; setActTimer(null); paint(); };
+    $('#tDiscard').onclick = async () => { if (!(await appConfirm('O tempo contado será perdido.', { title: 'Descartar este tempo?', ok: 'Descartar', danger: true }))) return; setActTimer(null); paint(); };
     paint(); iv = setInterval(() => (modal.open ? paint() : clearInterval(iv)), 1000);
   } });
 }
@@ -1860,4 +1860,9 @@ setInterval(updateTimerPill, 1000); setTimeout(updateTimerPill, 500);
 { const origHH = homeHealthHTML, origBHH = bindHomeHealth;
   homeHealthHTML = (id) => origHH(id).replace(/<\/div>\s*$/, actCardHTML(id) + '</div>');
   bindHomeHealth = (root, id) => { origBHH(root, id); root.querySelectorAll('[data-timer]').forEach((b) => (b.onclick = () => openTimer(b.dataset.timer))); }; }
-{ const origOpen = openRecordForm; openRecordForm = function (rec) { if (rec.type === 'atividade' && !rec.id && actTimer() == null && confirm('Usar o cronômetro? (Cancelar = digitar o tempo)')) return openTimer(rec.petId); return origOpen(rec); }; }
+{ const origOpen = openRecordForm; openRecordForm = function (rec) {
+  if (rec.type === 'atividade' && !rec.id) {
+    if (actTimer()) return openTimer(rec.petId);
+    return appConfirm('Quer marcar o tempo agora com o cronômetro, ou digitar quanto tempo durou?', { title: '⏱️ Atividade', ok: '⏱️ Usar cronômetro', cancel: '✏️ Digitar o tempo' }).then((y) => (y ? openTimer(rec.petId) : origOpen(rec)));
+  }
+  return origOpen(rec); }; }

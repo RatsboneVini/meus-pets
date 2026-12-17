@@ -507,3 +507,9 @@ body.kb .tabbar, body.kb .fab { display: none !important; }
 .glu-sec { margin: 4px 0 8px; }
 details.glu-off { margin: 10px 0; } details.glu-off summary { font-weight: 800; }
 details.glu-list { margin: 8px 0 4px; } details.glu-list summary { font-weight: 700; color: var(--brand); margin-bottom: 8px; }
+dialog.app-confirm { width: min(400px, 90vw); border-radius: 22px; }
+dialog.app-confirm .ac-box { padding: 20px; }
+dialog.app-confirm h3 { margin: 0 0 8px; font-size: 1.1rem; }
+dialog.app-confirm p { margin: 0 0 16px; color: var(--ink); line-height: 1.45; }
+dialog.app-confirm .ac-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+dialog.app-confirm .btn:focus { outline: none; } dialog.app-confirm .ac-actions .btn { flex: 1 1 auto; justify-content: center; }
