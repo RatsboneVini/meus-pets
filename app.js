@@ -459,7 +459,8 @@ function bindNotifNudge() {
   if (later) later.onclick = async () => { state.settings.nudgeUntil = addDays(today(), 7); await save(); $('#notifNudge')?.remove(); };
 }
 
-const typeFits = (k, p) => !/^(glicemia|insulina)$/.test(k) || !p || (typeof hasGlu === 'function' && hasGlu(p));
+// Cronômetro, glicemia e insulina ficam só dentro do Diário do pet (pedido dele)
+const typeFits = (k) => !/^(glicemia|insulina|atividade)$/.test(k);
 function renderHome() {
   setChrome('Meus Pets');
   if (!state.pets.length) { view.innerHTML = petsEmptyHTML(); bindPetsEmpty(); return; }
@@ -2068,7 +2069,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v51';
+const APP_VER = 'v52';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
