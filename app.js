@@ -1700,7 +1700,7 @@ function openPetForm(pet) {
     <div class="field-row">${fieldHTML({ k: 'sex', label: 'Sexo', t: 'select', opts: ['Macho', 'Fêmea'] }, p.sex)}
     ${fieldHTML({ k: 'birth', label: 'Nascimento (aprox. se não souber)', t: 'date' }, p.birth)}</div>
     <div class="field-row">${fieldHTML({ k: 'adopted', label: 'Chegou em casa em', t: 'date' }, p.adopted)}<div></div></div>
-    <label class="check" style="margin:0 0 12px"><input type="checkbox" name="diabetic" ${p.diabetic ? 'checked' : ''}> Diabético(a): mostra a aba Glicemia e insulina</label>
+    <label class="check" style="margin:0 0 12px"><input type="checkbox" name="diabetic" ${p.diabetic ? 'checked' : ''}> Diabético(a): mostra glicemia e insulina no Diário</label>
     <div class="field-row"><div><label class="check" style="margin-top:28px"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label></div>
     ${fieldHTML({ k: 'neuterDate', label: 'Data da castração', t: 'date' }, p.neuterDate)}</div>
     <div class="field-row">${fieldHTML({ k: 'blood', label: 'Tipo sanguíneo', t: 'text', list: BLOOD_TYPES, ph: 'ex: A, B, DEA 1.1 negativo' }, p.blood)}
@@ -2054,7 +2054,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v49';
+const APP_VER = 'v50';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

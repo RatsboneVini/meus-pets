@@ -504,3 +504,6 @@ body.kb .tabbar, body.kb .fab { display: none !important; }
 .act-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 .act-card { grid-column: 1 / -1; }
 .sec-h .btn.ghost { margin-left: auto; }
+.glu-sec { margin: 4px 0 8px; }
+details.glu-off { margin: 10px 0; } details.glu-off summary { font-weight: 800; }
+details.glu-list { margin: 8px 0 4px; } details.glu-list summary { font-weight: 700; color: var(--brand); margin-bottom: 8px; }

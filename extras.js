@@ -1705,7 +1705,6 @@ TYPES.insulina = {
 TYPE_COLOR.glicemia = 'c1'; TYPE_COLOR.insulina = 'c4';
 if (typeof TYPE_PH !== 'undefined') { TYPE_PH.glicemia = 'drop-half'; TYPE_PH.insulina = 'syringe'; }
 const hasGlu = (p) => p && (p.diabetic || state.records.some((r) => r.petId === p.id && (r.type === 'glicemia' || r.type === 'insulina')));
-PET_TABS.splice(PET_TABS.findIndex((t) => t[0] === 'remedio') + 1, 0, ['glicemia', '🩸 Glicemia', (p, active) => active || hasGlu(p)]);
 function gluRange(p) { return { min: Number(p.gluMin) || (isCat(p) ? 80 : 100), max: Number(p.gluMax) || (isCat(p) ? 300 : 250) }; }
 function gluLevel(p, v) {
   const g = gluRange(p);
@@ -1737,19 +1736,20 @@ function gluTabHTML(p) {
   const last = gl[0], lv = last && gluLevel(p, Number(last.mgdl));
   const insToday = ins.filter((r) => r.date === today());
   const curve = gl.filter((r) => r.date === today()).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-  let h = alertsHTML(smartAlerts(p.id).filter((a) => a.icon === '🩸'));
-  h += `<div class="hh-grid"><div class="card hh"><b>🩸 Última glicemia</b>${last ? `<div class="hh-v">${Math.round(last.mgdl)}<small> mg/dL</small></div>
+  if (!hasGlu(p)) return `<details class="card glu-off"><summary>🩸 Glicemia e insulina</summary><p class="small muted">Para pets diabéticos: anote glicemia e insulina e veja o gráfico com a meta do veterinário.</p>
+    <div class="row"><button class="btn sm primary" data-add="glicemia">🩸 Medir glicemia</button><button class="btn sm" data-add="insulina">💉 Anotar insulina</button></div></details>`;
+  let h = `<div class="sec-h"><h2>🩸 Glicemia e insulina</h2></div><div class="hh-grid"><div class="card hh"><b>🩸 Última glicemia</b>${last ? `<div class="hh-v">${Math.round(last.mgdl)}<small> mg/dL</small></div>
       <div class="small muted">${fmtD(last.date)}${last.time ? ' ' + last.time : ''}${last.moment ? ' · ' + esc(last.moment) : ''}</div><span class="badge ${lv.k}">${lv.t}</span>`
       : '<div class="small muted" style="margin:6px 0">Nenhuma medição ainda.</div>'}
       <button class="btn sm primary" data-add="glicemia" style="margin-top:8px">🩸 Medir glicemia</button></div>
     <div class="card hh"><b>💉 Insulina hoje</b><div class="hh-v">${insToday.length}<small> dose(s)</small></div>
       <div class="small muted">${insToday.map((r) => `${r.time || ''} ${String(r.ui).replace('.', ',')} UI`).join(' · ') || 'Nenhuma dose anotada hoje'}</div>
       <button class="btn sm primary" data-add="insulina" style="margin-top:8px">💉 Anotar insulina</button></div></div>`;
-  h += `<div class="sec-h"><h2>📈 Gráfico</h2><button class="btn sm ghost" id="gluRange">🎯 Meta: ${g.min}–${g.max}</button></div>` + (gluChart(p) || '<p class="muted small">O gráfico aparece com a primeira medição.</p>');
+  h += `<div class="sec-h"><h3>📈 Gráfico</h3><button type="button" class="btn sm ghost" id="gluRange">🎯 Meta: ${g.min}–${g.max}</button></div>` + (gluChart(p) || '<p class="muted small">O gráfico aparece com a primeira medição.</p>');
   if (curve.length > 1) h += `<h3>Curva de hoje</h3><div class="chips" style="flex-wrap:wrap">${curve.map((r) => `<span class="chip ${gluLevel(p, Number(r.mgdl)).k === 'ok' ? '' : 'active'}">${r.time || '?'} · ${Math.round(r.mgdl)}</span>`).join('')}</div>`;
   h += `<p class="small muted">A meta e a dose de insulina são definidas pelo veterinário. Para o app lembrar do horário da insulina, cadastre-a também em <b>Medicamentos</b> com os horários.</p>`;
-  const list = gl.concat(ins).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))).slice(0, 40);
-  if (list.length) h += `<h2>Registros</h2><div class="list">${list.map((r) => recordItem(r)).join('')}</div>`;
+  const list = gl.concat(ins).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+  if (list.length) h += `<details class="glu-list"><summary>Ver medições e doses (${list.length})</summary><div class="list">${list.slice(0, 60).map((r) => recordItem(r)).join('')}</div></details>`;
   return h;
 }
 function openGluRange(p) {
@@ -1773,16 +1773,18 @@ function gluAlerts(p) {
 }
 { const orig = smartAlerts; smartAlerts = function (petId) { const out = orig(petId); for (const p of state.pets) if ((!petId || p.id === petId) && hasGlu(p)) out.push(...gluAlerts(p)); return out; }; }
 { const origHook = petTabHook; petTabHook = function (id, tab, body) {
-  if (tab === 'glicemia') {
-    const p = petById(id);
-    body.innerHTML = gluTabHTML(p);
-    body.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => openRecordForm({ type: b.dataset.add, petId: id })));
-    $('#gluRange').onclick = () => openGluRange(p);
-    bindItems(body); bindHomeExtras(body);
-    fab(() => openRecordForm({ type: 'glicemia', petId: id }), 'Nova glicemia');
-    return true;
+  if (tab === 'glicemia') tab = 'diario'; // links antigos
+  const done = origHook(id, tab, body);
+  if (tab === 'diario' && done) {
+    const p = petById(id), box = document.createElement('div');
+    box.className = 'glu-sec'; box.innerHTML = gluTabHTML(p);
+    const hh = body.querySelector('.hh-grid');
+    hh ? hh.after(box) : body.prepend(box);
+    box.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => openRecordForm({ type: b.dataset.add, petId: id })));
+    const gr = box.querySelector('#gluRange'); if (gr) gr.onclick = () => openGluRange(p);
+    bindItems(box);
   }
-  return origHook(id, tab, body);
+  return done;
 }; }
 
 /* ================= Cronômetro de passeio, sono, treino ================= */
