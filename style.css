@@ -530,3 +530,7 @@ dialog.app-confirm .btn:focus { outline: none; } dialog.app-confirm .ac-actions 
 .hc-group { margin-bottom: 14px; } .hc-t { font-size: .85rem; color: var(--muted); margin-bottom: 4px; } .hc-row input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--brand); }
 /* Inputs escondidos dentro de chips/botões não podem esticar o botão */
 .chip { position: relative; } .chip input[type="month"], .chip input[type="date"], .btn input[type="month"], .btn input[type="date"] { position: absolute; left: 0; bottom: 0; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
+.tr-bar { height: 6px; border-radius: 99px; background: var(--line); margin: 6px 0 4px; overflow: hidden; max-width: 260px; }
+.tr-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f7b3cf, #d9659a); }
+.tr-line { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.tr-warn { font-size: .82rem; font-weight: 700; color: var(--warn); background: var(--warn-soft); border-radius: 10px; padding: 4px 8px; margin-top: 4px; display: inline-block; }

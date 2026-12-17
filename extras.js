@@ -2000,9 +2000,23 @@ function treatLabel(r) {
 }
 { const origMS = medStatus; medStatus = function (r) { const s = origMS(r); const t = r.type === 'remedio' && s.active ? treatInfo(r) : null;
     if (t?.day) s.label = `Dia ${t.day} de ${t.total} · faltam ${t.left} dia(s)`;
-    if (t && t.dosesLeft != null) s.label += ` · ${String(t.packsLeft).replace('.', ',')} frasco(s)${t.short ? ' ⚠️ vai faltar' : ''}`;
     s.progress = t?.day ? Math.round((t.day / t.total) * 100) : null; return s; }; }
 { const origSA2 = smartAlerts; smartAlerts = function (petId) { const out = origSA2(petId);
   for (const r of state.records) { if (r.type !== 'remedio' || (petId && r.petId !== petId)) continue; const p = petById(r.petId); if (!p || !medStatus(r).active) continue;
     const t = treatInfo(r); if (t?.short) out.push({ pet: p, level: 'warn', icon: '💊', text: `${p.name}: ${r.name} vai acabar antes do fim do tratamento (restam ${t.dosesLeft} doses, precisa de ${t.need}). Compre mais` }); }
   return out; }; }
+
+function treatHTML(r) {
+  if (r.type !== 'remedio' || !medStatus(r).active) return '';
+  const t = treatInfo(r); if (!t) return '';
+  let h = '';
+  if (t.day) h += `<div class="tr-bar"><div style="width:${Math.round((t.day / t.total) * 100)}%"></div></div>`;
+  if (t.dosesLeft != null) {
+    const packs = Number(r.packs), pl = t.packsLeft, plTxt = Number.isInteger(pl) ? pl : String(pl).replace('.', ',');
+    const perDay = medTimes(r).length || 0, lasts = perDay ? Math.floor(t.dosesLeft / perDay) : null;
+    h += `<div class="tr-line">${ph('jar', 'inl')} Frascos: restam ${plTxt} de ${packs} (cerca de ${t.dosesLeft} dose${t.dosesLeft === 1 ? '' : 's'})</div>`;
+    if (t.short) h += `<div class="tr-warn">⚠️ Vai faltar, compre mais: dá para mais ${lasts} dia(s), mas o tratamento ainda tem ${t.left} dia(s)</div>`;
+    else if (lasts != null && t.left == null && lasts <= 7) h += `<div class="tr-warn">⚠️ Acaba em ${lasts} dia(s): compre mais</div>`;
+  }
+  return h;
+}

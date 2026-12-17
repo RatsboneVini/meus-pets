@@ -508,7 +508,7 @@ function renderHome() {
         const p = petById(r.petId);
         const mine = oldDoses.filter((d) => d.r.id === r.id).concat(doses.filter((d) => d.r.id === r.id));
         return `<div class="med-row"><div class="med-main" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
-          <div class="s">${typeof dot === 'function' ? dot(p) : ''}<b>${esc(p.name)}</b> · ${esc(medStatus(r).label)}</div></div></div>
+          <div class="s">${typeof dot === 'function' ? dot(p) : ''}<b>${esc(p.name)}</b> · ${esc(medStatus(r).label)}</div>${typeof treatHTML === 'function' ? treatHTML(r) : ''}</div></div>
           ${mine.length ? `<div class="dose-chips">${mine.map((d) => { const st = doseState(d);
             return `<button class="dchip ${st}" data-dchip="${d.r.id}|${d.key}|${st}">${st === 'dada' ? '✓ ' : st === 'esquecida' ? '⚠️ ' : ''}${d.day < today() ? 'ontem ' : ''}${d.t}</button>`; }).join('')}</div>` : ''}</div>`;
       }).join('')}${doses.length ? '<div class="small muted" style="margin-top:6px">Toque no horário quando der a dose. Tocar de novo desfaz.</div>' : ''}</div>`;
@@ -725,6 +725,7 @@ function recordItem(r, showWho = false) {
   const right = Number(r.cost) > 0 ? money(r.cost) : '';
   return `<div class="item ${r.done ? 'done' : ''}" data-rec="${r.id}">${icoHTML(r)}
     <div class="body"><div class="t">${esc(T.title(r))}</div><div class="s">${esc(sub.filter(Boolean).join(' · '))}</div>
+    ${typeof treatHTML === 'function' ? treatHTML(r) : ''}
     ${r.notes ? `<div class="s" style="white-space:pre-line">${esc(r.notes)}</div>` : ''}
     ${recFiles(r).length ? `<div class="thumbs" data-gallery="${r.id}">${recFiles(r).slice(0, 6).map((fid) => `<span class="thumb"><img data-thumb="${fid}" alt=""></span>`).join('')}${recFiles(r).length > 6 ? `<span class="thumb more">+${recFiles(r).length - 6}</span>` : ''}</div>` : ''}</div>
     <div class="right">${right}</div></div>`;
@@ -2089,7 +2090,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v54';
+const APP_VER = 'v55';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
