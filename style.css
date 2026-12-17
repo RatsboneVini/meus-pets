@@ -546,3 +546,4 @@ dialog.app-confirm .btn:focus { outline: none; } dialog.app-confirm .ac-actions 
 .tc-dots i.on { background: #f5b27a; }
 .tc-dots i.over { background: #e57373; }
 .tc-week { height: 56px; margin-top: 8px; }
+.tc-wrap { margin-bottom: 12px; }

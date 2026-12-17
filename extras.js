@@ -2078,8 +2078,13 @@ function treatCardHTML(id) {
     if (max && n > max) out.push({ pet: p, level: 'warn', icon: '🍪', text: `${p.name} já ganhou ${n} petiscos hoje (limite ${max})` });
   }
   return out; }; }
-{ const origHH3 = homeHealthHTML, origBHH3 = bindHomeHealth;
-  homeHealthHTML = (id) => { const h = origHH3(id), c = treatCardHTML(id), i = h.indexOf('<div class="card hh act-card"'); return i >= 0 ? h.slice(0, i) + c + h.slice(i) : h.replace(/<\/div>\s*$/, c + '</div>'); };
-  bindHomeHealth = (root, id) => { origBHH3(root, id);
-    root.querySelectorAll('[data-treat]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); addTreat(b.dataset.treat, Number(b.dataset.d)); }));
-    root.querySelectorAll('[data-treatlim]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openTreatLimit(b.dataset.treatlim); })); }; }
+{ const origHook3 = petTabHook; petTabHook = function (id, tab, body) {
+  const done = origHook3(id, tab, body);
+  if (tab === 'alimentacao' && !done) queueMicrotask(() => {
+    if (body.querySelector('.tc-card')) return;
+    const box = document.createElement('div'); box.className = 'tc-wrap'; box.innerHTML = treatCardHTML(id); body.prepend(box);
+    box.querySelectorAll('[data-treat]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); addTreat(b.dataset.treat, Number(b.dataset.d)); }));
+    box.querySelectorAll('[data-treatlim]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openTreatLimit(b.dataset.treatlim); }));
+  });
+  return done;
+}; }
