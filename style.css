@@ -513,3 +513,18 @@ dialog.app-confirm h3 { margin: 0 0 8px; font-size: 1.1rem; }
 dialog.app-confirm p { margin: 0 0 16px; color: var(--ink); line-height: 1.45; }
 dialog.app-confirm .ac-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 dialog.app-confirm .btn:focus { outline: none; } dialog.app-confirm .ac-actions .btn { flex: 1 1 auto; justify-content: center; }
+/* Clicker */
+.clicker { margin-bottom: 14px; }
+.ck-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ck-row { display: flex; gap: 12px; align-items: center; }
+.ck-btn { width: 120px; height: 120px; border-radius: 50%; border: 0; background: radial-gradient(circle at 35% 30%, #ffd9e8, #f48fb8); color: #6a1f45; font-weight: 900; font-size: 1.15rem; box-shadow: 0 6px 0 #d0679a, 0 8px 16px rgba(208,103,154,.3); cursor: pointer; flex: none; touch-action: manipulation; user-select: none; }
+.ck-btn.hit { transform: translateY(5px); box-shadow: 0 1px 0 #d0679a; }
+.ck-side { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.ck-side .btn.hit { transform: scale(.96); }
+.clicker details { margin-top: 10px; } .clicker summary { font-weight: 700; color: var(--brand); }
+/* Check-in */
+.ci-q label b { color: var(--ink); }
+.chip.warnchip.active { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.ci-card { grid-column: 1 / -1; }
+.hc-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.hc-group { margin-bottom: 14px; } .hc-t { font-size: .85rem; color: var(--muted); margin-bottom: 4px; } .hc-row input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--brand); }

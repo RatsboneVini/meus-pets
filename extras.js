@@ -398,12 +398,14 @@ function annivText(a) {
 function homeTopExtras() {
   const due = houseList().filter((t) => houseDue(t) <= today()).length;
   const tile = (id, ic, lbl, cls, badge = '') => `<button class="sc ${cls}" id="${id}"><span class="sc-i">${ic}</span><span class="sc-l">${lbl}</span>${badge}</button>`;
-  return `<div class="shortcuts">
-    ${tile('qDiario', ph('notebook'), 'Diário rápido', 'c1', diaryPending() ? '<span class="sc-b">!</span>' : '')}
-    ${tile('qRotina', ph('house-line'), 'Rotina da casa', 'c3', due ? `<span class="sc-b">${due}</span>` : '')}
-    ${tile('goPesos', ph('chart-line-up'), 'Peso de todos', 'c2')}
-    ${tile('qResumo', ph('chart-bar'), 'Resumo do mês', 'c5')}
-  </div>`;
+  const on = (typeof homeCfg === 'function' ? homeCfg().tiles : ['qDiario', 'qRotina', 'goPesos', 'qResumo']);
+  const tiles = [
+    ['qDiario', () => tile('qDiario', ph('notebook'), 'Diário rápido', 'c1', diaryPending() ? '<span class="sc-b">!</span>' : '')],
+    ['qRotina', () => tile('qRotina', ph('house-line'), 'Rotina da casa', 'c3', due ? `<span class="sc-b">${due}</span>` : '')],
+    ['goPesos', () => tile('goPesos', ph('chart-line-up'), 'Peso de todos', 'c2')],
+    ['qResumo', () => tile('qResumo', ph('chart-bar'), 'Resumo do mês', 'c5')]].filter(([id]) => on.includes(id));
+  if (!tiles.length) return '';
+  return `<div class="shortcuts" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.map(([, f]) => f()).join('')}</div>`;
 }
 /* Lembrete do Diário à noite: aviso no app (e notificação, se permitida) depois do horário, se ainda não anotou hoje */
 const diaryTime = () => state.settings.diaryTime || '21:00';
@@ -1866,3 +1868,141 @@ setInterval(updateTimerPill, 1000); setTimeout(updateTimerPill, 500);
     return appConfirm('Quer marcar o tempo agora com o cronômetro, ou digitar quanto tempo durou?', { title: '⏱️ Atividade', ok: '⏱️ Usar cronômetro', cancel: '✏️ Digitar o tempo' }).then((y) => (y ? openTimer(rec.petId) : origOpen(rec)));
   }
   return origOpen(rec); }; }
+
+/* ================= Clicker e apito (adestramento) ================= */
+let audioCtx = null;
+function actx() { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); return audioCtx; }
+function playClick() {
+  const ac = actx(), t0 = ac.currentTime;
+  for (const [dt, f] of [[0, 3200], [0.045, 2600]]) { // "clique-claque" do clicker de plástico
+    const len = Math.floor(ac.sampleRate * 0.03), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
+    const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 2.5; g.gain.value = 2.2;
+    src.connect(bp).connect(g).connect(ac.destination); src.start(t0 + dt);
+  }
+  navigator.vibrate?.(15);
+}
+function playWhistle(kind = 'chamar') {
+  const ac = actx(), t0 = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+  o.type = 'sine'; lfo.frequency.value = 7; lg.gain.value = kind === 'chamar' ? 60 : 0;
+  lfo.connect(lg).connect(o.frequency);
+  const f = o.frequency;
+  if (kind === 'chamar') { f.setValueAtTime(2400, t0); f.linearRampToValueAtTime(3300, t0 + 0.35); f.setValueAtTime(2400, t0 + 0.5); f.linearRampToValueAtTime(3300, t0 + 0.85); }
+  else { f.setValueAtTime(3000, t0); }
+  const dur = kind === 'chamar' ? 0.9 : 0.6;
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.35, t0 + 0.03); g.gain.setValueAtTime(0.35, t0 + dur - 0.08); g.gain.linearRampToValueAtTime(0, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); lfo.start(t0); o.stop(t0 + dur); lfo.stop(t0 + dur);
+}
+function clickerHTML() {
+  return `<div class="card clicker"><div class="ck-h"><b>🔔 Clicker e apito</b><span class="small muted">Aumente o volume do celular</span></div>
+    <div class="ck-row"><button type="button" class="ck-btn ck-click" data-snd="click">Clique!</button>
+      <div class="ck-side"><button type="button" class="btn" data-snd="chamar">📣 Apito: chamar</button><button type="button" class="btn" data-snd="parar">✋ Apito curto</button></div></div>
+    <details class="small"><summary>Como usar o clicker</summary><ol class="steps">
+      <li>Primeiro "carregue" o clicker: clique e dê um petisco na hora, umas 10 vezes seguidas, sem pedir nada.</li>
+      <li>Depois, peça o comando (ex: senta). No instante em que ele acertar, clique e dê o petisco.</li>
+      <li>O clique marca o momento exato do acerto. Sessões curtas, de 3 a 5 minutos, funcionam melhor.</li>
+      <li>Apito: use sempre o mesmo som para chamar e recompense quando ele vier.</li></ol></details></div>`;
+}
+function bindClicker(root = view) {
+  root.querySelectorAll('[data-snd]').forEach((b) => (b.onpointerdown = (e) => { e.preventDefault(); const k = b.dataset.snd; k === 'click' ? playClick() : playWhistle(k); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120); }));
+}
+{ const origRC = renderComportamento, origRL = renderLesson;
+  renderComportamento = function (tid, lid) { origRC(tid, lid); if (!tid) { view.insertAdjacentHTML('afterbegin', clickerHTML()); bindClicker(); } };
+  renderLesson = function (t, lid) { origRL(t, lid); view.insertAdjacentHTML('beforeend', clickerHTML()); bindClicker(); };
+  EXTRA_ROUTES.comportamento = (tid, lid) => renderComportamento(tid, lid); }
+
+/* ================= Check-in do mês (5 perguntas para notar doença cedo) ================= */
+const CHECKIN_Q = [
+  ['apetite', '🍽️', 'Apetite', 'Está comendo como sempre? (nem bem menos, nem muito mais)'],
+  ['agua', '💧', 'Água', 'Está bebendo a mesma quantidade de água de sempre?'],
+  ['xixi', '🚽', 'Xixi', 'Xixi igual? (sem fazer mais vezes, bolas maiores na areia ou fora do lugar)'],
+  ['pelo', '✨', 'Pelo e higiene', 'Pelo bonito e se limpando como antes? (sem pelo feio nem lambendo demais um lugar)'],
+  ['humor', '⚡', 'Comportamento', 'Ativo como sempre? (sem se esconder, dormir mais, brincar ou pular menos)'],
+];
+TYPES.checkin = {
+  label: 'Check-in do mês', plural: 'Check-ins', icon: '📋',
+  fields: [F.date, F.notes],
+  title: (r) => { const ch = CHECKIN_Q.filter(([k]) => r.a?.[k] === 'mudou').map((q) => q[2].toLowerCase()); return ch.length ? `Check-in do mês: mudou ${ch.join(', ')}` : 'Check-in do mês: tudo normal ✓'; },
+};
+TYPE_COLOR.checkin = 'c5';
+if (typeof TYPE_PH !== 'undefined') TYPE_PH.checkin = 'clipboard-text';
+{ const tf = typeFits; typeFits = (k) => k !== 'checkin' && tf(k); }
+const monthKey = (d = today()) => d.slice(0, 7);
+const checkinOf = (id, m = monthKey()) => recsOf(id, 'checkin').find((r) => (r.date || '').slice(0, 7) === m);
+function openCheckin(petId, rec) {
+  const p = petById(petId), a = { ...(rec?.a || {}) };
+  openModal({ title: `📋 Check-in do mês · ${p.name}`, saveLabel: 'Salvar check-in', onDelete: rec ? async () => { state.records = state.records.filter((x) => x !== rec); await save(); render(); } : null,
+    body: `<p class="small muted" style="margin-top:0">Gatos e cães escondem quando estão doentes. Responder isto uma vez por mês ajuda a notar mudanças cedo. Compare com o mês passado.</p>
+      ${CHECKIN_Q.map(([k, e, t, q]) => `<div class="field ci-q"><label><b>${e} ${t}</b> · ${q}</label><div class="chips">
+        <label class="chip ${a[k] === 'ok' ? 'active' : ''}"><input type="radio" name="ci_${k}" value="ok" ${a[k] === 'ok' ? 'checked' : ''} hidden>Igual</label>
+        <label class="chip warnchip ${a[k] === 'mudou' ? 'active' : ''}"><input type="radio" name="ci_${k}" value="mudou" ${a[k] === 'mudou' ? 'checked' : ''} hidden>Mudou</label></div></div>`).join('')}
+      ${fieldHTML({ k: 'notes', label: 'O que mudou? (opcional)', t: 'textarea' }, rec?.notes)}`,
+    onOpen: () => document.querySelectorAll('#modalBody .ci-q input').forEach((r) => (r.onchange = () => r.closest('.chips').querySelectorAll('input').forEach((o) => o.parentElement.classList.toggle('active', o.checked)))),
+    onSave: async (fd) => {
+      const ans = Object.fromEntries(CHECKIN_Q.map(([k]) => [k, fd.get('ci_' + k) || '']));
+      if (CHECKIN_Q.some(([k]) => !ans[k])) { toast('Responda as 5 perguntas'); return false; }
+      if (rec) Object.assign(rec, { a: ans, notes: (fd.get('notes') || '').trim() });
+      else state.records.push({ id: uid(), type: 'checkin', petId, created: Date.now(), date: today(), a: ans, notes: (fd.get('notes') || '').trim() });
+      await save();
+      const n = Object.values(ans).filter((v) => v === 'mudou').length;
+      toast(n ? `Salvo ✓ ${n} mudança(s): vale comentar com o vet` : 'Salvo ✓ Tudo normal este mês 💕'); render();
+    } });
+}
+function checkinCardHTML(id) {
+  const r = checkinOf(id), last = recsOf(id, 'checkin')[0];
+  const mes = new Date(today() + 'T12:00').toLocaleDateString('pt-BR', { month: 'long' });
+  const ch = r ? CHECKIN_Q.filter(([k]) => r.a?.[k] === 'mudou') : [];
+  return `<div class="card hh ci-card"><b>📋 Check-in do mês</b>
+    ${r ? `<div class="small" style="margin:6px 0">Feito em ${fmtD(r.date)}: ${ch.length ? `<span class="badge warn">mudou ${ch.map((q) => q[2].toLowerCase()).join(', ')}</span>` : '<span class="badge ok">tudo normal</span>'}</div>
+        <button class="btn sm" data-checkin="${id}" data-rec="${r.id}">Ver ou editar</button>`
+      : `<div class="small muted" style="margin:6px 0">5 perguntas rápidas para notar doença cedo. Ainda não feito em ${mes}.${last ? ` Último: ${fmtD(last.date)}.` : ''}</div>
+        <button class="btn sm primary" data-checkin="${id}">📋 Fazer agora (1 min)</button>`}</div>`;
+}
+{ const origSA = smartAlerts; smartAlerts = function (petId) {
+  const out = origSA(petId);
+  for (const p of state.pets) {
+    if (petId && p.id !== petId) continue;
+    const r = recsOf(p.id, 'checkin')[0];
+    if (r && r.date >= addDays(today(), -35)) { const ch = CHECKIN_Q.filter(([k]) => r.a?.[k] === 'mudou'); if (ch.length) out.push({ pet: p, level: ch.length >= 2 ? 'bad' : 'warn', icon: '📋', text: `${p.name}: no check-in do mês você notou mudança em ${ch.map((q) => q[2].toLowerCase()).join(', ')}. Vale contar ao veterinário` }); }
+  }
+  return out; }; }
+{ const origOpen2 = openRecordForm; openRecordForm = function (rec) { if (rec.type === 'checkin') return openCheckin(rec.petId, rec.id ? rec : null); return origOpen2(rec); }; }
+{ const origHH2 = homeHealthHTML, origBHH2 = bindHomeHealth;
+  homeHealthHTML = (id) => origHH2(id).replace(/<\/div>\s*$/, checkinCardHTML(id) + '</div>');
+  bindHomeHealth = (root, id) => { origBHH2(root, id); root.querySelectorAll('[data-checkin]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openCheckin(b.dataset.checkin, b.dataset.rec ? state.records.find((x) => x.id === b.dataset.rec) : null); })); }; }
+
+/* ================= Tratamento longo: "Dia 23 de 84" e frascos que restam ================= */
+function treatInfo(r) {
+  if (r.type !== 'remedio') return null;
+  const out = {};
+  if (Number(r.days) > 1 && r.date <= today()) {
+    const end = addDays(r.date, Number(r.days) - 1);
+    if (end >= today()) { out.day = diffDays(today(), r.date) + 1; out.total = Number(r.days); out.left = diffDays(end, today()); }
+  }
+  const per = Number(r.perPack), packs = Number(r.packs);
+  if (per > 0 && packs > 0) {
+    const given = Object.values(r.doses || {}).filter((v) => v && v !== 'skip').length;
+    const rem = Math.max(0, per * packs - given);
+    out.dosesLeft = rem; out.packsLeft = Math.round((rem / per) * 10) / 10;
+    const perDay = medTimes(r).length || 0;
+    if (perDay && out.left != null) { out.need = perDay * (out.left + 1); out.short = rem < out.need; }
+    else if (perDay) out.daysLeft = Math.floor(rem / perDay);
+  }
+  return Object.keys(out).length ? out : null;
+}
+function treatLabel(r) {
+  const t = treatInfo(r); if (!t) return '';
+  const a = [];
+  if (t.day) a.push(`Dia ${t.day} de ${t.total}`);
+  if (t.dosesLeft != null) a.push(`restam ${String(t.packsLeft).replace('.', ',')} frasco(s) · ${t.dosesLeft} dose(s)${t.short ? ' · ⚠️ vai faltar, compre mais' : t.daysLeft != null ? ` · dá para ~${t.daysLeft} dia(s)` : ''}`);
+  return a.join(' · ');
+}
+{ const origMS = medStatus; medStatus = function (r) { const s = origMS(r); const t = r.type === 'remedio' && s.active ? treatInfo(r) : null;
+    if (t?.day) s.label = `Dia ${t.day} de ${t.total} · faltam ${t.left} dia(s)`;
+    if (t && t.dosesLeft != null) s.label += ` · ${String(t.packsLeft).replace('.', ',')} frasco(s)${t.short ? ' ⚠️ vai faltar' : ''}`;
+    s.progress = t?.day ? Math.round((t.day / t.total) * 100) : null; return s; }; }
+{ const origSA2 = smartAlerts; smartAlerts = function (petId) { const out = origSA2(petId);
+  for (const r of state.records) { if (r.type !== 'remedio' || (petId && r.petId !== petId)) continue; const p = petById(r.petId); if (!p || !medStatus(r).active) continue;
+    const t = treatInfo(r); if (t?.short) out.push({ pet: p, level: 'warn', icon: '💊', text: `${p.name}: ${r.name} vai acabar antes do fim do tratamento (restam ${t.dosesLeft} doses, precisa de ${t.need}). Compre mais` }); }
+  return out; }; }

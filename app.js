@@ -189,6 +189,7 @@ const TYPES = {
       { k: 'dose', label: 'Dosagem prescrita', t: 'text', ph: 'ex: 1 comprimido de 50 mg', half: true },
       { k: 'freq', label: 'Frequência', t: 'text', ph: 'ex: a cada 12 h', half: true },
       { ...F.date, label: 'Início' }, { k: 'days', label: 'Duração (dias) — vazio se contínuo', t: 'number', step: '1', half: true },
+      { k: 'perPack', label: 'Doses em cada frasco/caixa (opcional)', t: 'number', step: '1', half: true }, { k: 'packs', label: 'Frascos/caixas que você tem', t: 'number', step: '1', half: true },
       { k: 'reason', label: 'Motivo', t: 'text', half: true }, F.cost, F.notes],
     title: (r) => r.name + (r.dose ? ` · ${r.dose}` : ''),
   },
@@ -460,7 +461,22 @@ function bindNotifNudge() {
 }
 
 // Cronômetro, glicemia e insulina ficam só dentro do Diário do pet (pedido dele)
-const typeFits = (k) => !/^(glicemia|insulina|atividade)$/.test(k);
+let typeFits = (k) => !/^(glicemia|insulina|atividade)$/.test(k);
+/* ---------- Personalizar Início: a pessoa escolhe o que aparece ---------- */
+const HOME_TILES = [['qDiario', 'Diário rápido'], ['qRotina', 'Rotina da casa'], ['goPesos', 'Peso de todos'], ['qResumo', 'Resumo do mês']];
+function homeCfg() {
+  const h = state.settings.home || {};
+  return { tiles: h.tiles || HOME_TILES.map((t) => t[0]), next: h.next !== false, meds: h.meds !== false };
+}
+function openHomeCustom() {
+  const c = homeCfg();
+  const ck = (name, val, on, label) => `<label class="check hc-row"><input type="checkbox" name="${name}" value="${val}" ${on ? 'checked' : ''}> ${label}</label>`;
+  openModal({ title: '✏️ Personalizar Início', saveLabel: 'Salvar',
+    body: `<p class="small muted" style="margin-top:0">Escolha o que aparece na tela inicial. O resto continua nas outras abas.</p>
+      <div class="hc-group"><div class="hc-t">Atalhos</div>${HOME_TILES.map(([id, l]) => ck('tile', id, c.tiles.includes(id), l)).join('')}</div>
+      <div class="hc-group"><div class="hc-t">Cartões</div>${ck('next', '1', c.next, 'Próximos dias (vacinas, remédios, compromissos)')}${ck('meds', '1', c.meds, 'Medicamentos em uso e doses de hoje')}</div>`,
+    onSave: async (fd) => { state.settings.home = { tiles: fd.getAll('tile'), next: fd.get('next') === '1', meds: fd.get('meds') === '1' }; await save(); toast('Início salvo ✓'); render(); } });
+}
 function renderHome() {
   setChrome('Meus Pets');
   if (!state.pets.length) { view.innerHTML = petsEmptyHTML(); bindPetsEmpty(); return; }
@@ -469,9 +485,11 @@ function renderHome() {
   const soon = rem.filter((x) => x.when >= today() && diffDays(x.when, today()) <= 14);
   const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
   let html = homeHelloHTML(late, soon) + notifNudgeHTML() + homeTopExtras();
+  const hc = homeCfg();
   // Próximos dias, agrupado por dia
-  html += `<div class="sec-h"><h2>${ph('calendar-dots', 'inl')} Próximos dias</h2>${late.length ? `<span class="badge bad">${late.length} atrasado(s)</span>` : ''}<a href="#agenda" class="sec-link">Agenda ›</a></div>`;
-  if (late.length || soon.length) {
+  if (hc.next) html += `<div class="sec-h"><h2>${ph('calendar-dots', 'inl')} Próximos dias</h2>${late.length ? `<span class="badge bad">${late.length} atrasado(s)</span>` : ''}<a href="#agenda" class="sec-link">Agenda ›</a></div>`;
+  if (!hc.next) { /* escondido em Personalizar Início */ }
+  else if (late.length || soon.length) {
     const groups = [];
     if (late.length) groups.push(['Atrasados', late, 'bad']);
     const byDay = {};
@@ -483,7 +501,7 @@ function renderHome() {
   // Medicamentos em uso, com as doses de hoje em cada um
   const doses = typeof dosesFor === 'function' ? dosesFor(today()) : [];
   const oldDoses = typeof dosesFor === 'function' ? dosesFor(addDays(today(), -1)).filter((d) => doseState(d) === 'esquecida') : [];
-  if (meds.length) {
+  if (meds.length && hc.meds) {
     const given = doses.filter((d) => d.given).length;
     html += `<div class="sec-h"><h2>${ph('pill', 'inl')} Medicamentos em uso</h2>${doses.length ? `<span class="badge ${given === doses.length ? 'good' : ''}">${given}/${doses.length} doses hoje</span>` : ''}</div>
       <div class="card med-card">${meds.map((r) => {
@@ -495,10 +513,12 @@ function renderHome() {
             return `<button class="dchip ${st}" data-dchip="${d.r.id}|${d.key}|${st}">${st === 'dada' ? '✓ ' : st === 'esquecida' ? '⚠️ ' : ''}${d.day < today() ? 'ontem ' : ''}${d.t}</button>`; }).join('')}</div>` : ''}</div>`;
       }).join('')}${doses.length ? '<div class="small muted" style="margin-top:6px">Toque no horário quando der a dose. Tocar de novo desfaz.</div>' : ''}</div>`;
   }
+  html += `<div style="text-align:center;margin:18px 0 6px"><button class="btn sm ghost" id="homeCustom">✏️ Personalizar Início</button></div>`;
   view.innerHTML = html;
   bindItems();
   bindHomeExtras();
   bindNotifNudge();
+  $('#homeCustom').onclick = openHomeCustom;
   view.querySelectorAll('[data-dchip]').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
     const [id, k, st] = b.dataset.dchip.split('|');
@@ -2069,7 +2089,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v52';
+const APP_VER = 'v53';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
