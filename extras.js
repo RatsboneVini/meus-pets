@@ -2020,3 +2020,66 @@ function treatHTML(r) {
   }
   return h;
 }
+
+/* ================= Limite diário de petiscos ================= */
+TYPES.petisco = {
+  label: 'Petiscos do dia', plural: 'Petiscos', icon: '🍪',
+  fields: [F.date, { k: 'n', label: 'Quantos petiscos', t: 'number', half: true }, F.notes],
+  title: (r) => `Petiscos: ${Number(r.n) || 0}${r.max ? ` de ${r.max}` : ''}${r.max && Number(r.n) > Number(r.max) ? ' (passou do limite)' : ''}`,
+};
+TYPE_COLOR.petisco = 'c4';
+if (typeof TYPE_PH !== 'undefined') TYPE_PH.petisco = 'cookie';
+{ const tf = typeFits; typeFits = (k) => k !== 'petisco' && tf(k); }
+const treatRec = (id, d = today()) => recsOf(id, 'petisco').find((r) => r.date === d);
+const treatCount = (id, d = today()) => Number(treatRec(id, d)?.n) || 0;
+async function addTreat(id, delta) {
+  const p = petById(id), max = Number(p.treatMax) || 0;
+  let r = treatRec(id);
+  if (!r) { if (delta < 0) return; r = { id: uid(), type: 'petisco', petId: id, created: Date.now(), date: today(), n: 0 }; state.records.push(r); }
+  r.n = Math.max(0, (Number(r.n) || 0) + delta); if (max) r.max = max;
+  if (!r.n) state.records = state.records.filter((x) => x !== r);
+  await save(); render();
+  if (delta > 0 && max && r.n > max) toast(`⚠️ ${p.name} passou do limite: ${r.n} de ${max} petiscos hoje`);
+  else if (delta > 0 && max && r.n === max) toast(`🍪 ${p.name} chegou ao limite de hoje (${max})`);
+  else if (delta > 0) toast(`🍪 Petisco anotado (${r.n} hoje)`);
+}
+function openTreatLimit(id) {
+  const p = petById(id);
+  openModal({ title: `🍪 Limite de petiscos · ${p.name}`, saveLabel: 'Salvar limite',
+    body: `<p class="small muted" style="margin-top:0">Petiscos devem ser no máximo 10% do que o pet come no dia. O veterinário pode dizer o número certo para ${esc(p.name)}, principalmente se estiver acima do peso.</p>
+      ${fieldHTML({ k: 'treatMax', label: 'Quantos petiscos por dia, no máximo?', t: 'number' }, p.treatMax || '')}
+      <p class="small muted">Deixe em branco para só contar, sem limite.</p>`,
+    onSave: async (fd) => {
+      const v = parseInt(String(fd.get('treatMax') || '').replace(/\D/g, ''), 10);
+      p.treatMax = v > 0 ? v : null; const r = treatRec(id); if (r) r.max = p.treatMax || undefined;
+      await save(); toast(p.treatMax ? `Limite salvo ✓ ${p.treatMax} por dia` : 'Sem limite ✓'); render();
+    } });
+}
+function treatCardHTML(id) {
+  const p = petById(id), max = Number(p.treatMax) || 0, n = treatCount(id), over = max && n > max;
+  const days = [...Array(7)].map((_, i) => addDays(today(), i - 6)), cnt = days.map((d) => treatCount(id, d));
+  const top = Math.max(...cnt, max, 1), overDays = max ? cnt.filter((c) => c > max).length : 0;
+  const dots = max ? [...Array(Math.max(max, n))].map((_, i) => `<i class="${i < n ? (i >= max ? 'over' : 'on') : ''}"></i>`).join('') : '';
+  return `<div class="card hh tc-card"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>🍪 Petiscos hoje</b>
+      <button class="btn sm ghost" data-treatlim="${id}">${max ? `Limite: ${max}/dia` : 'Definir limite'}</button></div>
+    <div class="tc-main"><button class="btn tc-btn" data-treat="${id}" data-d="-1" aria-label="Tirar um" ${n ? '' : 'disabled'}>−</button>
+      <div class="tc-n ${over ? 'over' : ''}">${n}${max ? `<small> de ${max}</small>` : ''}</div>
+      <button class="btn primary tc-btn" data-treat="${id}" data-d="1" aria-label="Dei um petisco">+</button></div>
+    ${dots ? `<div class="tc-dots">${dots}</div>` : ''}
+    ${over ? `<div class="tr-warn">⚠️ Passou do limite de hoje em ${n - max}. Que tal trocar o próximo por carinho ou brincadeira?</div>` : max && n === max ? `<div class="small" style="color:var(--ok,#2f8f5b);margin-top:6px">✓ Chegou ao limite de hoje</div>` : ''}
+    <div class="small muted" style="margin-top:8px">Últimos 7 dias</div><div class="wbars act tc-week">${days.map((d, i) => `<div class="wb" title="${fmtD(d)}: ${cnt[i]}"><div class="stack" style="height:${Math.round((cnt[i] / top) * 100)}%"><i style="flex:1;background:${max && cnt[i] > max ? '#f2a7a7' : '#f7c9a0'}"></i></div><span>${'DSTQQSS'[parseD(d).getDay()]}</span></div>`).join('')}</div>
+    <div class="small muted">${max ? (overDays ? `Passou do limite em ${overDays} dia(s) nesta semana` : 'Dentro do limite a semana toda 💕') : 'Toque + a cada petisco que der'}</div></div>`;
+}
+{ const origSA3 = smartAlerts; smartAlerts = function (petId) {
+  const out = origSA3(petId);
+  for (const p of state.pets) {
+    if (petId && p.id !== petId) continue;
+    const max = Number(p.treatMax) || 0, n = treatCount(p.id);
+    if (max && n > max) out.push({ pet: p, level: 'warn', icon: '🍪', text: `${p.name} já ganhou ${n} petiscos hoje (limite ${max})` });
+  }
+  return out; }; }
+{ const origHH3 = homeHealthHTML, origBHH3 = bindHomeHealth;
+  homeHealthHTML = (id) => { const h = origHH3(id), c = treatCardHTML(id), i = h.indexOf('<div class="card hh act-card"'); return i >= 0 ? h.slice(0, i) + c + h.slice(i) : h.replace(/<\/div>\s*$/, c + '</div>'); };
+  bindHomeHealth = (root, id) => { origBHH3(root, id);
+    root.querySelectorAll('[data-treat]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); addTreat(b.dataset.treat, Number(b.dataset.d)); }));
+    root.querySelectorAll('[data-treatlim]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openTreatLimit(b.dataset.treatlim); })); }; }
