@@ -1103,7 +1103,7 @@ function renderAgenda() {
   if (state.pets.length) fab(() => pickPet((pid) => openRecordForm({ type: 'evento', petId: pid })), 'Novo compromisso');
 }
 
-let gastosFilter = { period: 'mes', month: '', pet: '', cat: '' };
+let gastosFilter = { period: 'outro', month: '', pet: '', cat: '' };
 function renderGastos() {
   setChrome('Gastos');
   const now = new Date();
@@ -1126,7 +1126,7 @@ function renderGastos() {
   const mName = (ym) => { const [yy, mm] = ym.split('-').map(Number); const t = new Date(yy, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
   const perLabel = selM ? mName(selM) : f.period === 'ano' ? 'em ' + y : 'no total';
 
-  let h = `<div class="chips" style="flex-wrap:wrap">${[['mes', 'Este mês'], ['passado', 'Mês passado'], ['ano', 'Este ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${f.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
+  let h = `<div class="chips" style="flex-wrap:wrap">${[['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${f.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
     <label class="chip ${f.period === 'outro' ? 'active' : ''}">📅 ${f.period === 'outro' ? esc(mName(selM)) : 'Escolher mês'}<input type="month" id="gMonth" value="${selM || thisM}" style="width:0;height:0;opacity:0;border:0;padding:0"></label></div>
     <div class="chips" style="margin-top:6px">
     <button class="chip ${!f.pet ? 'active' : ''}" data-gpet="">Todos</button>
@@ -1161,7 +1161,7 @@ function renderGastos() {
         <div class="bar-wrap"><div class="bar ${over ? 'over' : bud && v > bud * 0.8 ? 'near' : ''}" style="width:${w}%"></div></div>
         <span class="cv"><b>${money(v)}</b><small>${bud ? `de ${money(bud)}${over ? ' · passou!' : ''}` : pct + '%'}</small></span></button>`;
     }).join('')}</div><p class="muted small">Toque numa categoria para ver só os lançamentos dela.</p>`;
-  } else h += `<p class="muted">Nenhum gasto ${esc(perLabel)}.</p>`;
+  } else h += `<p class="muted">Nenhum gasto ${selM ? 'em ' : ''}${esc(selM ? perLabel.toLowerCase() : perLabel)}.</p>`;
   // por mês (12 meses)
   const lastM = base.reduce((m, r) => (r.date.slice(0, 7) > m ? r.date.slice(0, 7) : m), thisM);
   const end = selM && selM > lastM ? selM : selM && selM < thisM ? selM : lastM;
@@ -1215,7 +1215,7 @@ function renderGastos() {
   gm.parentElement.onclick = (e) => { if (e.target !== gm) { e.preventDefault(); try { gm.showPicker(); } catch { gm.focus(); gm.click(); } } };
   view.querySelectorAll('[data-gpet]').forEach((b) => (b.onclick = () => { f.pet = b.dataset.gpet; renderGastos(); }));
   view.querySelectorAll('[data-gcat]').forEach((b) => (b.onclick = () => { f.cat = f.cat === b.dataset.gcat ? '' : b.dataset.gcat; renderGastos(); }));
-  view.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { const m = b.dataset.gm; f.period = m === thisM ? 'mes' : m === prevM ? 'passado' : 'outro'; f.month = m; renderGastos(); }));
+  view.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { const m = b.dataset.gm; f.period = 'outro'; f.month = m; renderGastos(); }));
   const cc = $('#gClearCat'); if (cc) cc.onclick = () => { f.cat = ''; renderGastos(); };
   $('#gBudget').onclick = openBudgetForm;
   view.querySelectorAll('[data-brand]').forEach((el) => (el.onclick = () => openBrand(brands[el.dataset.brand])));
@@ -2090,7 +2090,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v55';
+const APP_VER = 'v56';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
