@@ -1,5 +1,5 @@
 // Cache para funcionar offline. Mude a versão ao publicar uma atualização.
-const CACHE = 'meus-pets-v62';
+const CACHE = 'meus-pets-v63';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'extras.js', 'icons.js', 'qrcode.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo-96.png', 'inicial.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -7,15 +7,27 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Rede primeiro (pega atualizações), cache se estiver offline.
+let slowUntil = 0;
+// Rede primeiro (pega atualizações), cache se estiver offline ou se a internet demorar mais de 3 s.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' }).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-      return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
-  );
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // links com ?algo (ex.: ?v=, ?dar=) guardam no cache como a página sem o ?algo, para o cache não crescer à toa
+  const key = url.search && (e.request.mode === 'navigate' || url.pathname.endsWith('/')) ? new Request(url.origin + url.pathname) : e.request;
+  const net = fetch(e.request, { cache: 'no-cache' }).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+    return res;
+  });
+  const fromCache = () => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'));
+  e.respondWith(new Promise((resolve) => {
+    let done = false;
+    const finish = (r) => { if (!done && r) { done = true; resolve(r); } };
+    // se a internet acabou de se mostrar lenta, os outros arquivos já vêm direto do cache (e atualizam por trás)
+    const wait = Date.now() < slowUntil ? 0 : 3000;
+    const timer = setTimeout(() => { slowUntil = Date.now() + 15000; fromCache().then(finish); }, wait);
+    net.then((r) => { clearTimeout(timer); finish(r); }).catch(() => { clearTimeout(timer); fromCache().then((r) => finish(r || Response.error())); });
+  }));
+  e.waitUntil(net.catch(() => {}));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

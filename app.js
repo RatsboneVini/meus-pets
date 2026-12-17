@@ -40,7 +40,25 @@ async function load() {
   const s = await kvGet('state');
   if (s) state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, s);
 }
+/* Só uma janela/aba do app por vez salva os dados: se abrir em outra, esta para e avisa (senão uma apagaria o que a outra salvou) */
+let tabInactive = false;
+const TAB_ID = Math.random().toString(36).slice(2);
+const tabChan = typeof BroadcastChannel === 'function' ? new BroadcastChannel('meus-pets-tab') : null;
+function deactivateTab() {
+  if (tabInactive) return; tabInactive = true;
+  try { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } catch {}
+  const o = document.createElement('div'); o.className = 'tab-lock';
+  o.innerHTML = `<div class="tab-lock-box"><div style="font-size:2rem">🐾</div><h3>O app foi aberto em outra janela</h3>
+    <p>Para não misturar as informações, ele fica ativo em uma janela só.</p><button class="btn primary" type="button">Usar nesta janela</button></div>`;
+  o.querySelector('button').onclick = () => location.reload();
+  document.body.appendChild(o);
+}
+if (tabChan) {
+  tabChan.onmessage = (e) => { if (e.data?.hello && e.data.hello !== TAB_ID) deactivateTab(); };
+  tabChan.postMessage({ hello: TAB_ID });
+}
 async function save() {
+  if (tabInactive) return;
   driveSchedule();
   await kvSet('state', state);
 }
@@ -57,7 +75,16 @@ const fmtD = (s) => { const d = parseD(s); return d ? d.toLocaleDateString('pt-B
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return toISO(d); };
 const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 86400000);
 const money = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const num = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
+/* Número digitado do jeito brasileiro: "1.250,50", "R$ 1.250", "4,5". Em valores (money), "1.250" é mil duzentos e cinquenta. */
+const num = (v, money) => {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v;
+  let t = String(v).replace(/R\$|\s/gi, '');
+  if (t === '') return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (money && /^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  return Number(t);
+};
 
 function age(birth) {
   if (!birth) return '';
@@ -1055,18 +1082,36 @@ function weightChart(list) {
 }
 
 /* Linha do tempo: tudo que aconteceu, do mais novo ao mais antigo, separado por mês */
+/* "Ver mais": listas longas mostram só o começo; o resto entra quando a pessoa pede (deixa o app leve com anos de registros) */
+const moreChunks = new Map();
+function moreButton(chunks) {
+  if (!chunks.length) return '';
+  const k = uid(); moreChunks.set(k, chunks);
+  return `<button type="button" class="btn more-btn" data-more="${k}">Ver mais antigos</button>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-more]'); if (!b) return;
+  const chunks = moreChunks.get(b.dataset.more) || []; moreChunks.delete(b.dataset.more);
+  const next = chunks.shift(); if (!next) { b.remove(); return; }
+  const box = document.createElement('div'); box.innerHTML = next() + moreButton(chunks);
+  bindItems(box); b.replaceWith(...box.childNodes);
+});
 function timelineHTML(records, showWho) {
   const list = records.filter((r) => r.date).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
   if (!list.length) return `<div class="empty"><div class="big">🕒</div><p>Ainda não há registros. Tudo o que você registrar aparece aqui, mês a mês.</p></div>`;
   const byMonth = new Map();
   list.forEach((r) => { const k = r.date.slice(0, 7); if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(r); });
-  return [...byMonth.entries()].map(([k, rs]) => {
+  const monthHTML = ([k, rs]) => {
     const [y, m] = k.split('-').map(Number);
     const label = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     const spent = rs.reduce((t, r) => t + (Number(r.cost) || 0), 0);
     return `<h2 class="month">${esc(label.charAt(0).toUpperCase() + label.slice(1))} <span class="badge">${rs.length}</span>${spent ? ` <span class="badge warn">${money(spent)}</span>` : ''}</h2>
       <div class="list timeline">${rs.map((r) => recordItem(r, showWho)).join('')}</div>`;
-  }).join('');
+  };
+  // 3 meses de cara; depois, de 6 em 6
+  const months = [...byMonth.entries()], first = months.slice(0, 3), rest = [];
+  for (let i = 3; i < months.length; i += 6) { const part = months.slice(i, i + 6); rest.push(() => part.map(monthHTML).join('')); }
+  return first.map(monthHTML).join('') + moreButton(rest);
 }
 let agendaMode = 'proximos';
 function renderAgenda() {
@@ -1284,7 +1329,7 @@ function openBudgetForm() {
         <input type="number" inputmode="decimal" step="0.01" min="0" name="${esc(c)}" value="${b[c] || ''}" placeholder="R$" style="width:120px"></div>`).join('')}`,
     onSave: async (fd) => {
       const out = {};
-      for (const c of EXP_CAT_NAMES) { const v = Number(String(fd.get(c) || '').replace(',', '.')); if (v > 0) out[c] = v; }
+      for (const c of EXP_CAT_NAMES) { const v = num(fd.get(c) || '', true); if (v > 0) out[c] = v; }
       state.settings.budgets = out; await save(); renderGastos(); toast('Limites salvos 🎯');
     },
   });
@@ -1311,7 +1356,7 @@ function renderConfig() {
     <div class="row"><button class="btn" id="notif">🔔 Ativar avisos</button><button class="btn" id="ics">📲 Enviar ao calendário</button></div></div>
   ${typeof diarySettingsHTML === 'function' ? diarySettingsHTML() : ''}
   <h2>Aparência</h2>
-  <div class="chips">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="chip ${theme === k ? 'active' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
+  <div class="ap-box"></div>
   <h2>Instalar no celular ou computador</h2>
   <div class="card small"><p style="margin-top:0"><b>Android (Chrome):</b> menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".</p>
     <p><b>iPhone (Safari):</b> botão Compartilhar → "Adicionar à Tela de Início".</p>
@@ -1321,11 +1366,11 @@ function renderConfig() {
     <div class="row"><button class="btn primary" id="talk">✉️ Enviar mensagem</button></div></div>
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
-  <p class="muted small" style="margin-top:24px">Meus Pets · versão 1.0 · funciona offline</p>`;
+  <p class="muted small" style="margin-top:24px">Meus Pets · versão ${APP_VER} · funciona offline</p>`;
   bindDriveSection(); bindSpeciesSettings(); if (typeof bindDiarySettings === 'function') bindDiarySettings();
   $('#talk').onclick = openFeedback;
   $('#exp').onclick = exportBackup;
-  $('#imp').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+  $('#imp').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
   $('#notif').onclick = enableNotifications;
   $('#ics').onclick = exportICS;
   view.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = async () => { state.settings.theme = b.dataset.theme; applyTheme(); await save(); renderConfig(); }));
@@ -1398,7 +1443,7 @@ function openContactForm(c) {
     body: fieldsHTML(CONTACT_FIELDS, c || {}),
     onSave: async (fd) => {
       const data = Object.fromEntries(CONTACT_FIELDS.map((f) => [f.k, (fd.get(f.k) || '').toString().trim()]));
-      if (c) Object.assign(c, data); else state.contacts.push({ id: uid(), created: Date.now(), ...data });
+      if (c) Object.assign(c, data, { edited: Date.now() }); else state.contacts.push({ id: uid(), created: Date.now(), ...data });
       await save(); toast('Contato salvo ✓'); render();
     },
     onDelete: c ? async () => { state.contacts = state.contacts.filter((x) => x.id !== c.id); await save(); toast('Contato excluído'); render(); } : null,
@@ -1562,7 +1607,7 @@ function openStockForm(it) {
       data.buyQty = Math.max(data.qty || 0, data.monthly || 0);
       data.updated = today();
       Object.assign(data, { lasts: null, daily: null, dailyUnit: null });
-      if (it) Object.assign(it, data); else state.stock.push({ id: uid(), created: Date.now(), ...data });
+      if (it) Object.assign(it, data, { edited: Date.now() }); else state.stock.push({ id: uid(), created: Date.now(), ...data });
       await save(); toast('Estoque salvo ✓'); render();
     },
     onDelete: it ? async () => { state.stock = state.stock.filter((x) => x.id !== it.id); await save(); toast('Item excluído'); render(); } : null,
@@ -1638,7 +1683,7 @@ function openRestock(it) {
       ${scopeChipsHTML(it.scope || (scopeOptions().gatos && (it.kind === 'Areia' || /gat/i.test(it.name)) ? 'gatos' : 'geral'), false)}`,
     onOpen: () => { bindScopeChips(); if (typeof restockPriceHint === 'function') restockPriceHint(it); },
     onSave: async (fd) => {
-      const add = num(fd.get('add')); const cost = num(fd.get('cost'));
+      const add = num(fd.get('add')); const cost = num(fd.get('cost'), true);
       if (add == null || isNaN(add) || add <= 0) { toast('Informe quanto comprou'); return false; }
       if (cost != null && isNaN(cost)) { toast('Valor inválido'); return false; }
       const buyDate = fd.get('buyDate') || today();
@@ -1666,10 +1711,9 @@ function openRestock(it) {
   });
 }
 
+/* Por enquanto o app tem só o visual claro (o modo escuro ainda não foi aprovado) */
 function applyTheme() {
-  const t = state.settings.theme;
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-  else delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.theme;
 }
 
 /* ---------------- Formulários ---------------- */
@@ -1685,6 +1729,20 @@ function appConfirm(text, { title = '', ok = 'Sim', cancel = 'Cancelar', danger 
     d.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => end(b.dataset.v === '1')));
     d.addEventListener('cancel', (e) => { e.preventDefault(); end(false); });
     d.addEventListener('click', (e) => { if (e.target === d) end(false); });
+    d.showModal();
+  });
+}
+/* Escolha com várias opções; tocar fora ou voltar = null (não faz nada) */
+function appChoose(text, { title = '', options = [] } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog'); d.className = 'app-confirm';
+    d.innerHTML = `<div class="ac-box">${title ? `<h3>${esc(title)}</h3>` : ''}<p>${esc(text).replace(/\n/g, '<br>')}</p>
+      <div class="ac-actions">${options.map(([v, l, cls], i) => `<button type="button" class="btn ${cls || 'ghost'}" data-i="${i}">${esc(l)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(d);
+    let done = false; const end = (v) => { if (done) return; done = true; d.close(); d.remove(); resolve(v); };
+    d.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => end(options[+b.dataset.i][0])));
+    d.addEventListener('cancel', (e) => { e.preventDefault(); end(null); });
+    d.addEventListener('click', (e) => { if (e.target === d) end(null); });
     d.showModal();
   });
 }
@@ -1798,7 +1856,7 @@ function openPetForm(pet) {
         if (!otherSpecies().includes(spo)) state.settings.otherSpecies = [...otherSpecies(), spo];
       }
       data.photo = photo;
-      if (pet) Object.assign(pet, data);
+      if (pet) Object.assign(pet, data, { edited: Date.now() });
       else { data.id = uid(); data.created = Date.now(); state.pets.push(data); }
       await save(); toast('Pet salvo ✓'); pet ? render() : go('pet/' + data.id);
     },
@@ -1863,7 +1921,7 @@ function openRecordForm(rec) {
       for (const f of T.fields) {
         if (f.t === 'file') continue;
         let v = (fd.get(f.k) ?? '').toString().trim();
-        if (f.t === 'money' || f.t === 'number') { v = num(v); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
+        if (f.t === 'money' || f.t === 'number') { v = num(v, f.t === 'money'); if (v != null && isNaN(v)) { toast(`"${f.label}" precisa ser um número`); return false; } }
         data[f.k] = v === '' ? null : v;
       }
       if (!isNew && rec.nextDate !== undefined) data.done = fd.get('done') === 'on';
@@ -1889,18 +1947,21 @@ function openRecordForm(rec) {
       }
       if (general) data.scope = scope;
       // gasto marcado para vários pets: o valor é dividido entre eles, para o total não contar em dobro
+      // divide em centavos: o que sobra vai 1 centavo para os primeiros, para a soma bater com o total
+      let splitTotal = null;
       if (isNew && costSplit && petIds.length > 1 && data.cost && fd.get('costMode') === 'total') {
-        data.cost = Math.round((data.cost / petIds.length) * 100) / 100;
+        splitTotal = data.cost;
         data.notes = [data.notes, `Custo total dividido entre ${petIds.length} pets.`].filter(Boolean).join('\n');
       }
       if (isNew && petIds.length > 1) data.groupId = uid();
       if (isNew && rec.type === 'despesa' && petIds.length > 1 && data.cost) {
-        data.cost = Math.round((data.cost / petIds.length) * 100) / 100;
+        splitTotal = data.cost;
         data.notes = [data.notes, `Valor total dividido entre ${petIds.length} pets.`].filter(Boolean).join('\n');
       }
       if (isNew) {
         for (const [i, pid] of petIds.entries()) {
           const r = Object.assign({ type: rec.type, created: Date.now() }, rec, data, { id: uid(), petId: pid });
+          if (splitTotal != null) { const c = Math.round(splitTotal * 100), n = petIds.length; r.cost = (Math.floor(c / n) + (i < c % n ? 1 : 0)) / 100; }
           delete r.petIds;
           // um arquivo pertence a um registro só: nos demais pets, guardamos uma cópia
           if (r.fileIds?.length && i > 0) {
@@ -1911,11 +1972,19 @@ function openRecordForm(rec) {
           state.records.push(r);
           if (typeof stockAfterRecord === 'function') stockAfterRecord(r);
         }
-      } else Object.assign(rec, data);
+      } else {
+        // mudou quantos frascos tem: a conta recomeça a partir de agora
+        if (rec.type === 'remedio' && typeof medGiven === 'function' && (Number(data.packs) !== Number(rec.packs) || Number(data.perPack) !== Number(rec.perPack))) data.packsBase = medGiven(rec);
+        const kindChanged = rec.type === 'cuidado' && data.kind != null && data.kind !== rec.kind && typeof stockUndoRecord === 'function';
+        if (kindChanged) stockUndoRecord(rec);
+        Object.assign(rec, data, { edited: Date.now() });
+        if (kindChanged) stockAfterRecord(rec);
+      }
       await save(); toast(petIds.length > 1 ? `Salvo para ${petIds.length} pets ✓` : 'Salvo ✓'); render();
     },
     onDelete: isNew ? null : async () => {
       for (const fid of recFiles(rec)) await fileDel(fid);
+      if (typeof stockUndoRecord === 'function') stockUndoRecord(rec);
       state.records = state.records.filter((r) => r.id !== rec.id);
       await save(); toast('Excluído'); render();
     },
@@ -2066,18 +2135,39 @@ async function importData(data) {
   {
     if (data.app !== 'meus-pets' || !data.state) throw new Error('formato');
     const mode = state.pets.length
-      ? ((await appConfirm('Quer juntar o backup com o que já está no app, ou trocar tudo pelo backup?', { title: 'Importar backup', ok: 'Juntar', cancel: 'Substituir tudo' })) ? 'merge' : 'replace')
+      ? await appChoose('Quer juntar o backup com o que já está no app, ou trocar tudo pelo backup?', { title: 'Importar backup',
+        options: [[null, 'Cancelar'], ['replace', 'Substituir tudo', 'danger'], ['merge', 'Juntar', 'primary']] })
       : 'replace';
+    if (!mode) { toast('Importação cancelada'); return; }
+    if (mode === 'replace' && !(await appConfirm('Tudo o que está no app agora será trocado pelo backup. Isso não pode ser desfeito.', { title: 'Substituir tudo?', ok: 'Substituir', danger: true }))) { toast('Importação cancelada'); return; }
     if (mode === 'replace') {
       for (const k of await fileKeys()) await fileDel(k);
       const drive = state.settings.drive;
       state = Object.assign({ pets: [], records: [], contacts: [], stock: [], settings: {} }, data.state);
       if (drive) state.settings.drive = drive;
     } else {
-      const has = (arr, id) => arr.some((x) => x.id === id);
-      data.state.pets.forEach((p) => { if (!has(state.pets, p.id)) state.pets.push(p); });
-      data.state.records.forEach((r) => { if (!has(state.records, r.id)) state.records.push(r); });
-      ['contacts', 'stock'].forEach((k) => (data.state[k] || []).forEach((x) => { if (!has(state[k], x.id)) state[k].push(x); }));
+      // junta por id; se o mesmo item existe nos dois, fica a versão editada por último
+      const stamp = (x) => Number(x.edited) || Number(x.created) || 0;
+      const mergeList = (k) => {
+        const cur = state[k] || (state[k] = []);
+        const idx = new Map(cur.map((x, i) => [x.id, i]));
+        for (const x of data.state[k] || []) {
+          if (!x || x.id == null) { if (x) cur.push(x); continue; }
+          if (!idx.has(x.id)) { idx.set(x.id, cur.length); cur.push(x); continue; }
+          const i = idx.get(x.id); if (stamp(x) > stamp(cur[i])) cur[i] = x;
+        }
+      };
+      ['pets', 'records', 'contacts', 'stock'].forEach(mergeList);
+      // rotina da casa: tarefas com id, ou pelo nome
+      const hk = (t) => t.id || t.name;
+      const house = state.house || (state.house = []);
+      for (const t of data.state.house || []) if (!house.some((x) => hk(x) === hk(t))) house.push(t);
+      // ajustes: o que não existe aqui vem do backup (limites de gastos também, categoria a categoria)
+      const bs = data.state.settings || {};
+      for (const [k, v] of Object.entries(bs)) if (k !== 'drive' && state.settings[k] == null) state.settings[k] = v;
+      if (bs.budgets) state.settings.budgets = Object.assign({}, bs.budgets, state.settings.budgets || {});
+      if (bs.species) state.settings.species = [...new Set([...(state.settings.species || []), ...bs.species])];
+      if (bs.otherSpecies) state.settings.otherSpecies = [...new Set([...(state.settings.otherSpecies || []), ...bs.otherSpecies])];
     }
     for (const [k, f] of Object.entries(data.files || {})) await fileSet(k, { name: f.name, type: f.type, blob: await dataURLToBlob(f.data) });
     await save(); applyTheme();
@@ -2099,7 +2189,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v62';
+const APP_VER = 'v63';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

@@ -121,10 +121,11 @@ function forgottenDoses(petId) {
 }
 async function setDose(rid, key, val) {
   const r = state.records.find((x) => x.id === rid); if (!r) return;
-  r.doses = r.doses || {};
+  r.doses = r.doses || {}; r.edited = Date.now();
   if (val == null) delete r.doses[key]; else r.doses[key] = val;
   // guarda só os últimos 120 dias
-  const lim = addDays(today(), -120); for (const k of Object.keys(r.doses)) if (k < lim) delete r.doses[k];
+  // (as doses dadas que saem da lista continuam contando para os frascos)
+  const lim = addDays(today(), -120); for (const k of Object.keys(r.doses)) if (k < lim) { if (r.doses[k] !== 'skip') r.dosesPruned = (r.dosesPruned || 0) + 1; delete r.doses[k]; }
   await save(); render();
 }
 function doseItem(d) {
@@ -361,7 +362,7 @@ function openHouseForm(t) {
     onSave: async (fd) => {
       const data = { icon: fd.get('icon') || '🏠', name: (fd.get('name') || '').trim(), every: Math.max(1, Math.round(num(fd.get('every')) || 1)), last: fd.get('last') || null };
       if (!data.name) { toast('Dê um nome à tarefa'); return false; }
-      if (t) Object.assign(t, data); else houseList().push({ id: uid(), log: [], ...data });
+      if (t) Object.assign(t, data, { edited: Date.now() }); else houseList().push({ id: uid(), log: [], ...data });
       await save(); render();
     },
     onDelete: t ? async () => { state.house = houseList().filter((x) => x !== t); await save(); render(); } : null,
@@ -490,7 +491,7 @@ function petTabHook(id, tab, body) {
   if (tab === 'diario') {
     const list = recsOf(id, 'diario');
     body.innerHTML = alertsHTML(smartAlerts(id)) + homeHealthHTML(id) + diarioWeekHTML(id)
-      + (list.length ? `<div class="list" style="margin-top:12px">${list.map((r) => recordItem(r)).join('')}</div>`
+      + (list.length ? `<div class="list" style="margin-top:12px">${list.slice(0, 60).map((r) => recordItem(r)).join('')}</div>${list.length > 60 ? moreButton([() => `<div class="list">${list.slice(60).map((r) => recordItem(r)).join('')}</div>`]) : ''}`
         : `<div class="empty"><div class="big">📓</div><p>Anote rapidinho como o pet está: se comeu, bebeu, fez xixi e cocô, se vomitou e o humor. O app avisa quando algo se repete.</p></div>`);
     bindItems(body); bindHomeExtras(body); bindHomeHealth(body, id);
     fab(() => openDiario(id), 'Anotar no diário');
@@ -864,11 +865,18 @@ function stockForMed(name) {
 }
 function stockAdjust(it, delta) {
   const st = stockStatus(it);
-  it.qty = Math.max(0, Math.round((st.left + delta) * 100) / 100); it.updated = today();
+  it.qty = Math.max(0, Math.round((st.left + delta) * 100) / 100); it.updated = today(); it.edited = Date.now();
 }
+// desconta do estoque ao registrar um cuidado; ao excluir (ou trocar o tipo) devolve o que foi descontado
 function stockAfterRecord(r) {
   if (r.type !== 'cuidado') return;
-  for (const it of state.stock.filter((x) => x.linkCare && x.linkCare === r.kind)) stockAdjust(it, -(Number(it.perUse) || 1));
+  const used = [];
+  for (const it of state.stock.filter((x) => x.linkCare && x.linkCare === r.kind)) { const q = Number(it.perUse) || 1; stockAdjust(it, -q); used.push([it.id, q]); }
+  if (used.length) r.stockUsed = used; else delete r.stockUsed;
+}
+function stockUndoRecord(r) {
+  for (const [id, q] of r.stockUsed || []) { const it = state.stock.find((x) => x.id === id); if (it) stockAdjust(it, Number(q) || 0); }
+  delete r.stockUsed;
 }
 {
   const orig = setDose;
@@ -1143,7 +1151,7 @@ function openBuy(it) {
     onSave: async (fd) => {
       it.seen = it.seen || {}; it.links = it.links || {};
       for (const s of BUY_STORES) {
-        const pr = num(fd.get('price_' + s.k)), qt = num(fd.get('qty_' + s.k)), ln = safeHttp((fd.get('link_' + s.k) || '').trim());
+        const pr = num(fd.get('price_' + s.k), true), qt = num(fd.get('qty_' + s.k)), ln = safeHttp((fd.get('link_' + s.k) || '').trim());
         const old = it.seen[s.k];
         if (pr > 0 && qt > 0) it.seen[s.k] = { price: pr, qty: qt, date: old && old.price === pr && old.qty === qt ? old.date : today() }; else delete it.seen[s.k];
         if (ln) it.links[s.k] = ln; else delete it.links[s.k];
@@ -1727,7 +1735,7 @@ function gluChart(p, days = 14) {
   let grid = `<rect x="${L}" y="${Y(g.max)}" width="${W - L - R}" height="${Y(g.min) - Y(g.max)}" fill="#d9f5e3" opacity=".7"/>`;
   for (const v of [0, 100, 200, 300, 400].filter((v) => v <= y1)) grid += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lbl" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
   const path = pts.map((q, i) => `${i ? 'L' : 'M'}${X(q.t).toFixed(1)},${Y(q.v).toFixed(1)}`).join(' ');
-  const col = (v) => ({ ok: '#3f8f6b', warn: '#b8741a', bad: '#c2415d' })[gluLevel(p, v).k];
+  const col = (v) => ({ ok: '#3f8f6b', warn: '#94590f', bad: '#c2415d' })[gluLevel(p, v).k];
   return `<div class="card"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de glicemia">${grid}<path class="line" d="${path}"/>
     ${pts.map((q) => `<circle cx="${X(q.t)}" cy="${Y(q.v)}" r="5" fill="${col(q.v)}"><title>${fmtD(q.r.date)} ${q.r.time || ''}: ${q.v} mg/dL</title></circle>`).join('')}
     <text class="lbl" x="${L}" y="${H - 8}">${fmtD(from)}</text><text class="lbl" x="${W - R}" y="${H - 8}" text-anchor="end">hoje</text></svg>
@@ -1758,7 +1766,7 @@ function openGluRange(p) {
   const g = gluRange(p);
   openModal({ title: '🎯 Meta de glicemia', body: `<p class="small muted" style="margin-top:0">Use a faixa que o veterinário passou. O app avisa quando a medição sair dela.</p>
     <div class="field-row">${fieldHTML({ k: 'gmin', label: 'Mínimo (mg/dL)', t: 'number' }, g.min)}${fieldHTML({ k: 'gmax', label: 'Máximo (mg/dL)', t: 'number' }, g.max)}</div>`,
-    onSave: async (fd) => { const a = Number(fd.get('gmin')), b = Number(fd.get('gmax')); if (!(a > 0 && b > a)) { toast('Confira os valores'); return false; }
+    onSave: async (fd) => { const a = num(fd.get('gmin')), b = num(fd.get('gmax')); if (!(a > 0 && b > a)) { toast('Confira os valores'); return false; }
       p.gluMin = a; p.gluMax = b; await save(); toast('Meta salva ✓'); render(); } });
 }
 function gluAlerts(p) {
@@ -1973,6 +1981,8 @@ function checkinCardHTML(id) {
   bindHomeHealth = (root, id) => { origBHH2(root, id); root.querySelectorAll('[data-checkin]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openCheckin(b.dataset.checkin, b.dataset.rec ? state.records.find((x) => x.id === b.dataset.rec) : null); })); }; }
 
 /* ================= Tratamento longo: "Dia 23 de 84" e frascos que restam ================= */
+/* Doses dadas desde o início (inclusive as antigas que já saíram da lista) */
+const medGiven = (r) => (r.dosesPruned || 0) + Object.values(r.doses || {}).filter((v) => v && v !== 'skip').length;
 function treatInfo(r) {
   if (r.type !== 'remedio') return null;
   const out = {};
@@ -1982,7 +1992,8 @@ function treatInfo(r) {
   }
   const per = Number(r.perPack), packs = Number(r.packs);
   if (per > 0 && packs > 0) {
-    const given = Object.values(r.doses || {}).filter((v) => v && v !== 'skip').length;
+    // "frascos que você tem" vale a partir de quando foi preenchido: só desconta as doses dadas depois disso
+    const given = Math.max(0, medGiven(r) - (Number(r.packsBase) || 0));
     const rem = Math.max(0, per * packs - given);
     out.dosesLeft = rem; out.packsLeft = Math.round((rem / per) * 10) / 10;
     const perDay = medTimes(r).length || 0;
@@ -2210,7 +2221,7 @@ function bindGastosExtra(root) {
     if (r.reimb === 'Vou pedir') { r.reimb = 'Já pedi'; r.reimbAsked = today(); save().then(() => { toast('Marcado como pedido ✓'); render(); }); return; }
     openModal({ title: '🪪 Reembolso recebido', saveLabel: 'Salvar',
       body: `<p class="small muted" style="margin-top:0">${esc(TYPES[r.type].title(r))} · ${money(r.cost)}</p>${fieldHTML({ k: 'reimbVal', label: 'Quanto voltou? (R$)', t: 'money' }, r.reimbVal ?? r.cost)}${fieldHTML({ k: 'reimbDate', label: 'Quando voltou', t: 'date' }, today())}`,
-      onSave: async (fd) => { const v = num(fd.get('reimbVal')); if (v == null || isNaN(v)) { toast('Informe o valor'); return false; }
+      onSave: async (fd) => { const v = num(fd.get('reimbVal'), true); if (v == null || isNaN(v)) { toast('Informe o valor'); return false; }
         Object.assign(r, { reimb: 'Recebido', reimbVal: v, reimbDate: fd.get('reimbDate') || today() }); await save(); toast('Reembolso salvo ✓'); render(); } });
   }));
 }
@@ -2332,7 +2343,7 @@ function restockPriceHint(it) {
   const box = document.createElement('div'); box.className = 'small price-hint'; cost.closest('.field-row').after(box);
   const pr = stockPrices(it);
   const upd = () => {
-    const q = num(add.value), c = num(cost.value);
+    const q = num(add.value), c = num(cost.value, true);
     if (!(q > 0 && c > 0)) { box.innerHTML = pr ? `Última compra: ${unitPriceTxt(pr.lastUnit, it.unit)}${pr.shops > 1 ? ` · mais barato: ${unitPriceTxt(pr.best.unit, it.unit)} na ${esc(pr.best.shop)}` : ''}` : ''; return; }
     const u = c / q; let cmp = '';
     if (pr) { const d = (u - pr.best.unit) / pr.best.unit * 100; cmp = Math.abs(d) < 1 ? ' · igual ao melhor preço' : d < 0 ? ` · <b class="best-p">${Math.round(-d)}% mais barato</b> que o melhor já pago` : ` · ${Math.round(d)}% mais caro que o melhor (${unitPriceTxt(pr.best.unit, it.unit)}${pr.best.shop !== 'Sem loja' ? ' na ' + esc(pr.best.shop) : ''})`; }

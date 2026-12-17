@@ -8,7 +8,7 @@
   --brand-soft: #ffe3ef;
   --btn: #ffc8dd;
   --btn-ink: #6b2f4e;
-  --warn: #b8741a;
+  --warn: #94590f;
   --warn-soft: #fff1cf;
   --bad: #c2415d;
   --bad-soft: #ffe0e6;
@@ -252,7 +252,7 @@ table.ct td:first-child, table.ct td:last-child, table.ct th { white-space: nowr
 .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
 .quick .btn { width: 100%; justify-content: center; }
 .btn.danger-soft { background: #ffe1e1; color: #b3261e; border-color: #ffc9c9; }
-.btn.danger { background: #d9534f; color: #fff; border-color: #d9534f; }
+.btn.danger { background: #c0392b; color: #fff; border-color: #c0392b; }
 .pdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; flex: none; }
 .badge.ok { background: #d8f3e3; color: #1d6b40; }
 .item.alert.bad { border-color: #f3b4b4; background: #fff3f3; }
@@ -352,9 +352,9 @@ details summary { cursor: pointer; }
 .ico { color: #c2457f; }
 .ico.c1, .c1 .ico, .sc.c1, .avatar.c1 { color: #c2457f; }
 .ico.c2, .sc.c2, .avatar.c2 { color: #2f78b5; }
-.ico.c3, .sc.c3, .avatar.c3 { color: #2f8a5a; }
+.ico.c3, .sc.c3, .avatar.c3 { color: #247048; }
 .ico.c4, .avatar.c4 { color: #7556c9; }
-.ico.c5, .sc.c5, .avatar.c5 { color: #a87b00; }
+.ico.c5, .sc.c5, .avatar.c5 { color: #85610a; }
 .ico.c6, .avatar.c6 { color: #c0602a; }
 .sc .phi { width: 30px; height: 30px; }
 .sc-l { color: inherit; }
@@ -376,10 +376,10 @@ details summary { cursor: pointer; }
 
 /* Agenda: cor por tipo */
 .tc-vac { --tc: #5aa3e0; --tcb: var(--p2); --tci: #2f78b5; }
-.tc-par { --tc: #4cb37a; --tcb: var(--p3); --tci: #2f8a5a; }
+.tc-par { --tc: #4cb37a; --tcb: var(--p3); --tci: #247048; }
 .tc-med { --tc: #e0699f; --tcb: var(--p1); --tci: #c2457f; }
 .tc-vet { --tc: #9b7fe0; --tcb: var(--p4); --tci: #7556c9; }
-.tc-evt { --tc: #e0b23a; --tcb: var(--p5); --tci: #a87b00; }
+.tc-evt { --tc: #e0b23a; --tcb: var(--p5); --tci: #85610a; }
 .tc-out { --tc: #e88a5a; --tcb: var(--p6); --tci: #c0602a; }
 .tc-party { --tc: #f08bb5; --tcb: var(--p1); --tci: #c2457f; }
 .item.typed { border-left: 6px solid var(--tc); }
@@ -612,3 +612,28 @@ body { font-size: calc(16px * var(--fs, 1)); }
 .vp-ok { color: var(--ok); white-space: nowrap; }
 .topbar h1 { font-size: min(1.3rem, 22px); }
 .tabbar button { font-size: min(.68rem, 12px); }
+/* Aviso de app aberto em outra janela */
+.tab-lock { position: fixed; inset: 0; z-index: 9999; background: rgba(255,255,255,.96); display: grid; place-items: center; padding: 24px; }
+.tab-lock-box { max-width: 340px; text-align: center; }
+.tab-lock-box h3 { margin: 8px 0; }
+.tab-lock-box p { color: var(--muted); margin: 0 0 16px; }
+/* Celular pequeno / letra maior: título do topo e cabeçalho do pet não cortam */
+.pet-head .info { min-width: 0; overflow-wrap: anywhere; }
+.pet-head > .btn { flex-shrink: 0; }
+.topbar:has(#backBtn:not([hidden])) h1::before { display: none; }
+.topbar h1 { min-width: 0; }
+@media (max-width: 420px) {
+  .pet-head { gap: 12px; }
+  .topbar .icon-btn { padding: 6px 8px; min-width: 36px; }
+  .topbar .icon-btn + .icon-btn { margin-left: 4px; }
+}
+/* Textos em rosa: tom mais escuro para ler bem no fundo branco (contraste AA) */
+:root { --brand-ink: #ad3b70; }
+html:not([data-theme="dark"]) .tabbar button.active, html:not([data-theme="dark"]) .tabs button.active,
+html:not([data-theme="dark"]) .badge:not(.ok):not(.warn):not(.bad):not(.good), html:not([data-theme="dark"]) .carteira h3,
+html:not([data-theme="dark"]) .mcol.sel .ml, html:not([data-theme="dark"]) .cday.today .n, html:not([data-theme="dark"]) .sec-link,
+html:not([data-theme="dark"]) .link, html:not([data-theme="dark"]) details.plan-form summary, html:not([data-theme="dark"]) details.glu-list summary,
+html:not([data-theme="dark"]) .clicker summary, html:not([data-theme="dark"]) .item[data-stock] .st-hist,
+html:not([data-theme="dark"]) .item[data-stock] [data-fixuse], html:not([data-theme="dark"]) .item[data-stock] [data-discard] { color: var(--brand-ink); }
+html:not([data-theme="dark"]) .tabs button.active { border-color: var(--brand-ink); }
+.more-btn { display: block; margin: 12px auto 4px; }
