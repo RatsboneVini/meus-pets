@@ -10,7 +10,7 @@
   --btn-ink: #6b2f4e;
   --warn: #94590f;
   --warn-soft: #fff1cf;
-  --bad: #c2415d;
+  --bad: #a8324c;
   --bad-soft: #ffe0e6;
   --ok: #3f8f6b;
   --p1: #ffd6e7; --p2: #cde9fe; --p3: #d4f5e2; --p4: #e6dcff; --p5: #fff1c1; --p6: #ffe0cc;
@@ -637,3 +637,23 @@ html:not([data-theme="dark"]) .clicker summary, html:not([data-theme="dark"]) .i
 html:not([data-theme="dark"]) .item[data-stock] [data-fixuse], html:not([data-theme="dark"]) .item[data-stock] [data-discard] { color: var(--brand-ink); }
 html:not([data-theme="dark"]) .tabs button.active { border-color: var(--brand-ink); }
 .more-btn { display: block; margin: 12px auto 4px; }
+.card.warn-box { border-color: #f6d9a8; background: #fffaf0; }
+
+/* ================= Modo escuro: caixas que eram claras e textos sobre cores ================= */
+:root[data-theme="dark"] .data-own { background: #24392e; border-color: #3a5a48; }
+:root[data-theme="dark"] .card.emerg { background: #3d2228; border-color: #6e3a44; }
+:root[data-theme="dark"] .icon-btn.emerg { background: #4b2730; border-color: #6e3a44; color: #ffb3bd; }
+:root[data-theme="dark"] .item.alert.bad { background: #3d2228; border-color: #6e3a44; }
+:root[data-theme="dark"] .item.alert.warn, :root[data-theme="dark"] .card.warn-box { background: #3a3122; border-color: #6a5630; }
+:root[data-theme="dark"] details.plan-form { background: #2c2534; border-color: #5a4660; }
+:root[data-theme="dark"] .btn.danger-soft { background: #4b2730; color: #ffb3bd; border-color: #6e3a44; }
+:root[data-theme="dark"] .btn.danger { background: #e05a52; border-color: #e05a52; color: #1b0d10; }
+:root[data-theme="dark"] .badge.ok { background: #24392e; color: #9fe0b9; }
+:root[data-theme="dark"] .badge.good { background: #24392e; color: #9fe0b9; }
+:root[data-theme="dark"] .tc-dots i { background: #4a3d52; }
+:root[data-theme="dark"] .pet-card .muted, :root[data-theme="dark"] .stat .l, :root[data-theme="dark"] .sc .muted { color: #e2d6e8; }
+:root[data-theme="dark"] .tc-vac { --tci: #8cc4f2; } :root[data-theme="dark"] .tc-par { --tci: #8fd9ae; }
+:root[data-theme="dark"] .tc-med, :root[data-theme="dark"] .tc-party { --tci: #ffa3c9; } :root[data-theme="dark"] .tc-vet { --tci: #c4b2f5; }
+:root[data-theme="dark"] .tc-evt { --tci: #f0cf72; } :root[data-theme="dark"] .tc-out { --tci: #f5ae86; }
+:root[data-theme="dark"] .tab-lock { background: rgba(34,29,40,.97); }
+:root[data-theme="dark"] table.ct .late { color: #ff8fa3; }

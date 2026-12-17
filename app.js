@@ -1177,7 +1177,7 @@ function renderGastos() {
     <button class="chip ${!f.pet ? 'active' : ''}" data-gpet="">Todos</button>
     <button class="chip ${f.pet === '__geral' ? 'active' : ''}" data-gpet="__geral">🏠 Gerais</button>
     ${state.pets.map((p) => `<button class="chip ${f.pet === p.id ? 'active' : ''}" data-gpet="${p.id}">${petIcon(p)} ${esc(p.name)}</button>`).join('')}</div>`;
-  { const dg = dupGroups(); if (dg.length) h += `<div class="card" style="margin-top:10px;border-color:#f6d9a8;background:#fffaf0">⚠️ <b>Encontrei ${dg.length} registro(s) com o custo repetido em vários pets</b>
+  { const dg = dupGroups(); if (dg.length) h += `<div class="card warn-box" style="margin-top:10px">⚠️ <b>Encontrei ${dg.length} registro(s) com o custo repetido em vários pets</b>
     <div class="small">Ex.: ${esc(TYPES[dg[0][0].type].title(dg[0][0]))}, ${money(dg[0][0].cost)} em ${dg[0].length} pets. Isso pode estar aumentando os totais.</div>
     <button class="btn sm primary" id="fixDup" style="margin-top:8px">Revisar e corrigir</button></div>`; }
   if (f.pet && f.pet !== '__geral') h += `<p class="muted small">Mostrando só os gastos deste pet. Os gastos gerais (ração, areia da casa toda…) ficam em "🏠 Gerais".</p>`;
@@ -1356,7 +1356,8 @@ function renderConfig() {
     <div class="row"><button class="btn" id="notif">🔔 Ativar avisos</button><button class="btn" id="ics">📲 Enviar ao calendário</button></div></div>
   ${typeof diarySettingsHTML === 'function' ? diarySettingsHTML() : ''}
   <h2>Aparência</h2>
-  <div class="ap-box"></div>
+  <div><div class="chips">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="chip ${theme === k ? 'active' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
+  <p class="small muted" style="margin:6px 0 0">Automático segue o modo claro ou escuro do celular.</p></div>
   <h2>Instalar no celular ou computador</h2>
   <div class="card small"><p style="margin-top:0"><b>Android (Chrome):</b> menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".</p>
     <p><b>iPhone (Safari):</b> botão Compartilhar → "Adicionar à Tela de Início".</p>
@@ -1711,10 +1712,15 @@ function openRestock(it) {
   });
 }
 
-/* Por enquanto o app tem só o visual claro (o modo escuro ainda não foi aprovado) */
+/* Tema: Claro, Escuro ou Automático (segue o celular) */
+const darkMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 function applyTheme() {
-  delete document.documentElement.dataset.theme;
+  const t = state.settings.theme || 'auto';
+  const dark = t === 'dark' || (t === 'auto' && darkMQ?.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const mc = document.querySelector('meta[name="theme-color"]'); if (mc) mc.content = dark ? '#221c28' : '#ffffff';
 }
+darkMQ?.addEventListener?.('change', () => { if ((state.settings.theme || 'auto') === 'auto') applyTheme(); });
 
 /* ---------------- Formulários ---------------- */
 const modal = $('#modal');
@@ -2189,7 +2195,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v63';
+const APP_VER = 'v64';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
