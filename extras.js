@@ -2214,3 +2214,143 @@ function bindGastosExtra(root) {
         Object.assign(r, { reimb: 'Recebido', reimbVal: v, reimbDate: fd.get('reimbDate') || today() }); await save(); toast('Reembolso salvo ✓'); render(); } });
   }));
 }
+
+/* ================= Estoque: histórico, preço por kg, validade por pacote, perdas ================= */
+const PRICE_UNIT = { g: ['kg', 1000], mL: ['L', 1000] };
+function unitPriceTxt(pricePerStockUnit, unit) {
+  const c = PRICE_UNIT[unit]; return c ? `${money(pricePerStockUnit * c[1])}/${c[0]}` : `${money(pricePerStockUnit)}/${unit === 'unidades' ? 'un.' : unit.replace(/s$/, '')}`;
+}
+// histórico: compras guardadas no item + compras antigas que só existem como gasto ligado ao item
+function stockBuys(it) {
+  const own = (it.buys || []).map((b) => ({ ...b }));
+  const known = new Set(own.map((b) => b.rid).filter(Boolean));
+  const legacy = state.records.filter((r) => r.type === 'despesa' && r.stockId === it.id && !known.has(r.id) && Number(r.qtyBought) > 0)
+    .map((r) => ({ d: r.date, q: Number(r.qtyBought), cost: Number(r.cost) || null, shop: r.shop, brand: r.brand, rid: r.id }));
+  const l = own.concat(legacy).sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  l.forEach((b, i) => { b.unit = b.cost && b.q ? b.cost / b.q : null; const next = l[i - 1]; b.lasted = next ? diffDays(next.d, b.d) : null; });
+  return l;
+}
+// consumo real pelo histórico: o que foi comprado entre a primeira e a última compra, dividido pelos dias
+function realMonthly(it) {
+  const l = stockBuys(it); if (l.length < 2) return null;
+  const first = l[l.length - 1], last = l[0], days = diffDays(last.d, first.d);
+  if (days < 20) return null;
+  const q = l.slice(1).reduce((s, b) => s + Number(b.q || 0), 0) - (Number(it.lossQty) || 0);
+  return q > 0 ? Math.round((q / days) * 30 * 10) / 10 : null;
+}
+function consumptionHint(it) {
+  if (stockManual(it)) return null;
+  const real = realMonthly(it), cur = Number(it.monthly) || 0;
+  if (!real) return null;
+  if (cur && Math.abs(real - cur) / cur < 0.2) return null;
+  return real;
+}
+// validade por pacote: o que vence primeiro é usado primeiro
+function addLot(it, leftNow, add, exp) {
+  let lots = lotsLeft(it, leftNow);
+  if (!(it.lots || []).length && leftNow > 0) lots = [{ exp: it.expiry || null, q: leftNow }];
+  lots.push({ exp, q: add, d: today() });
+  it.lots = lots.map((l) => ({ exp: l.exp || null, q: Math.round(l.q * 100) / 100, d: l.d || null }));
+}
+function lotsLeft(it, left) {
+  if (!(it.lots || []).length) return [];
+  const byExp = it.lots.slice().sort((a, b) => (b.exp || '9999').localeCompare(a.exp || '9999')); // mais tarde primeiro
+  let rest = left; const out = [];
+  for (const l of byExp) { if (rest <= 0) break; const q = Math.min(Number(l.q) || 0, rest); if (q > 0) out.push({ ...l, q }); rest -= q; }
+  if (rest > 0.001 && out.length) out[out.length - 1].q += rest;
+  return out.sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999'));
+}
+{ const origSS = stockStatus; stockStatus = function (it) {
+  if (!(it.lots || []).length) return origSS(it);
+  const base = origSS({ ...it, expiry: null }), lots = lotsLeft(it, base.left);
+  const exp = lots.find((l) => l.exp)?.exp || null;
+  return exp ? { ...origSS({ ...it, expiry: exp }), lots } : { ...base, lots };
+}; }
+// perdas
+const LOSS_WHY = [['', '✓ Usei normalmente'], ['Venceu', '⏰ Venceu'], ['Estragou', '🦠 Estragou'], ['Não comeram', '🙅 Não comeram']];
+function lossChipsHTML(why = '') {
+  return `<div class="field"><label>O que aconteceu?</label><div class="chips" style="flex-wrap:wrap">${LOSS_WHY.map(([v, l]) => `<label class="chip ${v === why ? 'active' : ''}"><input type="radio" name="why" value="${v}" ${v === why ? 'checked' : ''} hidden>${l}</label>`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">Se foi perda, o app guarda quanto dinheiro foi embora.</p></div>`;
+}
+function bindLossChips() {
+  document.querySelectorAll('#modalBody input[name="why"]').forEach((r) => (r.onchange = () => document.querySelectorAll('#modalBody input[name="why"]').forEach((o) => o.parentElement.classList.toggle('active', o.checked))));
+}
+function recordLoss(it, q, why) {
+  const pr = stockPrices(it), value = pr ? Math.round(pr.lastUnit * q * 100) / 100 : null;
+  it.losses = [{ d: today(), q, why, value }, ...(it.losses || [])].slice(0, 100);
+  it.lossQty = (Number(it.lossQty) || 0) + q;
+  if (it.uses && it.uses[0]) it.uses[0].why = why;
+  setTimeout(() => toast(`Perda registrada${value ? ': ' + money(value) : ''}`), 400);
+}
+const lossTotal = (it, from = '') => (it.losses || []).filter((l) => !from || l.d >= from).reduce((s, l) => s + (Number(l.value) || 0), 0);
+// linhas extras no item do estoque
+{ const origSIH = stockItemHTML; stockItemHTML = function (it, i = 0) {
+  const st = stockStatus(it), extra = [];
+  const effExp = st.lots ? (st.lots.find((l) => l.exp)?.exp || null) : it.expiry;
+  let h = origSIH(effExp === it.expiry ? it : { ...it, expiry: effExp }, i);
+  const pr = stockPrices(it);
+  if (pr) h = h.replace(/(💲 último: [^<]*?)( · mais barato|<\/div>)/, (m, a, b) => `${a} = ${unitPriceTxt(pr.lastUnit, it.unit)}${b}`);
+  if (st.lots && st.lots.filter((l) => l.exp).length > 1) {
+    extra.push(`<div class="s lot-line">📦 ${st.lots.length} pacotes em casa:${st.lots.map((l, j) => `<div class="lot">${String(Math.round(l.q * 10) / 10).replace('.', ',')} ${esc(it.unit)} · ${l.exp ? 'vence ' + fmtD(l.exp) : 'sem validade'}${j === 0 && l.exp ? ' <b>· use primeiro</b>' : ''}</div>`).join('')}</div>`);
+  }
+  const hint = consumptionHint(it);
+  if (hint) extra.push(`<div class="s"><button class="btn sm ghost" data-fixuse="${it.id}">💡 Pelo histórico você usa ~${String(hint).replace('.', ',')} ${esc(it.unit)}/mês. Ajustar?</button></div>`);
+  if (st.expired && st.left > 0) extra.push(`<div class="s"><button class="btn sm ghost" data-discard="${it.id}">🗑️ Descartar o vencido</button></div>`);
+  extra.push(`<div class="s"><button class="btn sm ghost st-hist" data-hist="${it.id}">📜 Histórico e preços${(it.losses || []).length ? ' · perdas' : ''}</button></div>`);
+  return h.replace('<div style="height:8px;border-radius:4px', extra.join('') + '<div style="height:8px;border-radius:4px');
+}; }
+{ const origBS = bindStock; bindStock = function (root = view) {
+  origBS(root);
+  const find = (id) => state.stock.find((x) => x.id === id);
+  root.querySelectorAll('[data-hist]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openStockHistory(find(b.dataset.hist)); }));
+  root.querySelectorAll('[data-fixuse]').forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const it = find(b.dataset.fixuse), v = consumptionHint(it); if (!v) return;
+    if (!(await appConfirm(`Trocar "quanto usa por mês" de ${String(it.monthly || 0).replace('.', ',')} para ${String(v).replace('.', ',')} ${it.unit}? A conta de quando acaba fica mais certa.`, { title: 'Ajustar consumo', ok: 'Ajustar' }))) return;
+    const st = stockStatus(it); it.qty = Math.round(st.left * 100) / 100; it.updated = today(); it.monthly = v; await save(); toast('Consumo ajustado ✓'); render(); }));
+  root.querySelectorAll('[data-discard]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const it = find(b.dataset.discard), st = stockStatus(it);
+    const q = st.lots ? st.lots.filter((l) => l.exp && l.exp < today()).reduce((s, l) => s + l.q, 0) : st.left;
+    openUse(it, 'Venceu', Math.round((q || st.left) * 100) / 100); }));
+}; }
+function openStockHistory(it) {
+  const buys = stockBuys(it), losses = it.losses || [], st = stockStatus(it);
+  const withP = buys.filter((b) => b.unit), best = withP.length ? Math.min(...withP.map((b) => b.unit)) : null;
+  const real = realMonthly(it), y = today().slice(0, 4);
+  openModal({ title: `📜 ${stockTitle(it)}${it.brand ? ' · ' + it.brand : ''}`, saveLabel: 'Fechar', onSave: () => {},
+    body: `${real ? `<div class="card hist-sum"><b>Consumo real:</b> ~${String(real).replace('.', ',')} ${esc(it.unit)}/mês <span class="muted small">(cadastrado: ${String(it.monthly || 0).replace('.', ',')})</span></div>` : ''}
+      <h3 style="margin:10px 0 6px">🛒 Compras</h3>
+      ${buys.length ? `<div class="list compact">${buys.map((b) => `<div class="item"><div class="body"><div class="t">${fmtD(b.d)} · ${String(b.q).replace('.', ',')} ${esc(it.unit)}${b.cost ? ' · ' + money(b.cost) : ''}</div>
+        <div class="s">${[b.unit ? `<b class="${b.unit === best && withP.length > 1 ? 'best-p' : ''}">${unitPriceTxt(b.unit, it.unit)}${b.unit === best && withP.length > 1 ? ' · melhor preço' : ''}</b>` : '', b.shop && '🛒 ' + esc(b.shop), b.brand && '🏷️ ' + esc(b.brand), b.exp && 'validade ' + fmtD(b.exp), b.lasted != null ? `durou ${b.lasted} dia(s)` : 'em uso'].filter(Boolean).join(' · ')}</div></div></div>`).join('')}</div>`
+        : '<p class="muted small">Nenhuma compra registrada ainda. Toque em "Comprei" quando comprar e o histórico aparece aqui.</p>'}
+      ${st.lots && st.lots.length ? `<h3 style="margin:14px 0 6px">📦 Pacotes em casa</h3>${st.lots.map((l, j) => `<div class="small">${j === 0 && l.exp ? '👉 ' : ''}${l.exp ? 'Vence ' + fmtD(l.exp) : 'Sem validade'} · ${String(Math.round(l.q * 10) / 10).replace('.', ',')} ${esc(it.unit)}${l.exp && l.exp < today() ? ' <span class="badge bad">vencido</span>' : ''}</div>`).join('')}` : ''}
+      <h3 style="margin:14px 0 6px">💸 Perdas ${lossTotal(it) ? `<span class="badge bad">${money(lossTotal(it))}</span>` : ''}</h3>
+      ${losses.length ? `<div class="list compact">${losses.map((l) => `<div class="item"><div class="body"><div class="t">${fmtD(l.d)} · ${String(l.q).replace('.', ',')} ${esc(it.unit)} · ${esc(l.why)}</div></div><div class="right">${l.value ? money(l.value) : ''}</div></div>`).join('')}</div>
+        <p class="muted small">Perdido em ${y}: ${money(lossTotal(it, y + '-01-01'))}</p>`
+        : '<p class="muted small">Nenhuma perda. Se algo vencer, estragar ou eles não comerem, use "Usei" e escolha o motivo.</p>'}` });
+}
+// dica de preço por kg ao registrar uma compra
+function restockPriceHint(it) {
+  const add = $('#f_add'), cost = $('#f_cost'); if (!add || !cost) return;
+  const box = document.createElement('div'); box.className = 'small price-hint'; cost.closest('.field-row').after(box);
+  const pr = stockPrices(it);
+  const upd = () => {
+    const q = num(add.value), c = num(cost.value);
+    if (!(q > 0 && c > 0)) { box.innerHTML = pr ? `Última compra: ${unitPriceTxt(pr.lastUnit, it.unit)}${pr.shops > 1 ? ` · mais barato: ${unitPriceTxt(pr.best.unit, it.unit)} na ${esc(pr.best.shop)}` : ''}` : ''; return; }
+    const u = c / q; let cmp = '';
+    if (pr) { const d = (u - pr.best.unit) / pr.best.unit * 100; cmp = Math.abs(d) < 1 ? ' · igual ao melhor preço' : d < 0 ? ` · <b class="best-p">${Math.round(-d)}% mais barato</b> que o melhor já pago` : ` · ${Math.round(d)}% mais caro que o melhor (${unitPriceTxt(pr.best.unit, it.unit)}${pr.best.shop !== 'Sem loja' ? ' na ' + esc(pr.best.shop) : ''})`; }
+    box.innerHTML = `💲 Sai a <b>${unitPriceTxt(u, it.unit)}</b>${cmp}`;
+  };
+  add.addEventListener('input', upd); cost.addEventListener('input', upd); upd();
+}
+// total perdido no topo do Estoque
+{ const origRE = renderEstoque; renderEstoque = function () {
+  origRE();
+  const y = today().slice(0, 4), t = state.stock.reduce((s, it) => s + lossTotal(it, y + '-01-01'), 0);
+  if (t > 0) { const d = document.createElement('p'); d.className = 'small loss-top'; d.innerHTML = `💸 Perdido em ${y} (venceu, estragou ou não comeram): <b>${money(t)}</b>`; const l = view.querySelector('.list'); l && l.before(d); }
+}; }
+stockPrices = function (it) {
+  const buys = stockBuys(it).filter((b) => b.unit);
+  if (!buys.length) return null;
+  const byShop = {};
+  buys.forEach((b) => { const k = (b.shop || 'Sem loja').trim(); if (!byShop[k] || b.unit < byShop[k]) byShop[k] = b.unit; });
+  const best = Object.entries(byShop).sort((a, b) => a[1] - b[1])[0], l = buys[0];
+  return { last: { cost: l.cost, qtyBought: l.q, shop: l.shop, date: l.d }, lastUnit: l.unit, best: { shop: best[0], unit: best[1] }, shops: Object.keys(byShop).length };
+};

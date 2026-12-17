@@ -1574,20 +1574,22 @@ function stockTake(it, amount) {
   it.qty = Math.max(0, Math.round((st.left - amount) * 100) / 100); it.updated = today();
   it.uses = [{ d: today(), q: amount }, ...(it.uses || [])].slice(0, 60);
 }
-function openUse(it) {
+function openUse(it, why = '', qtyDef = null) {
   const st = stockStatus(it);
   const countable = ['pacotes', 'sachês', 'latas', 'unidades', 'comprimidos', 'pipetas', 'doses'].includes(it.unit);
   openModal({
     title: `➖ Usei: ${stockTitle(it)}${it.brand ? ' · ' + it.brand : ''}`,
     body: `<p class="muted small" style="margin-top:0">${stockManual(it) ? 'Tem' : 'Resta ~'} ${esc(st.leftLabel)}.</p>
-      ${fieldHTML({ k: 'used', label: `Quanto usou / abriu (${it.unit})`, t: 'number', req: true }, countable ? 1 : '')}
+      ${typeof lossChipsHTML === 'function' ? lossChipsHTML(why) : ''}
+      ${fieldHTML({ k: 'used', label: `Quanto usou / abriu (${it.unit})`, t: 'number', req: true }, qtyDef ?? (countable ? 1 : ''))}
       ${!stockManual(it) ? `<label class="check"><input type="checkbox" name="manual"> Descontar só quando eu tocar em "Usei" (desliga o desconto automático pelo consumo do mês)</label>` : ''}`,
-    saveLabel: 'Baixar do estoque',
+    saveLabel: 'Baixar do estoque', onOpen: () => typeof bindLossChips === 'function' && bindLossChips(),
     onSave: async (fd) => {
       const u = num(fd.get('used'));
       if (!u || isNaN(u) || u <= 0) { toast('Informe quanto usou'); return false; }
       if (fd.get('manual') === 'on') it.track = 'Só quando eu tocar em "Usei"';
       stockTake(it, u);
+      const w = fd.get('why'); if (w && typeof recordLoss === 'function') recordLoss(it, u, w);
       await save(); toast(`Baixado. ${stockManual(it) ? 'Tem' : 'Resta ~'} ${stockStatus(it).leftLabel}`); render();
     },
   });
@@ -1634,7 +1636,7 @@ function openRestock(it) {
       ${fieldHTML({ k: 'installments', label: 'Parcelas (1 = à vista)', t: 'number', ph: '1' }, '')}</div>
       <div class="field-row">${fieldHTML({ k: 'buyDate', label: 'Data da compra', t: 'date', req: true }, today())}${fieldHTML({ k: 'expiry', label: 'Validade do que comprou', t: 'date' }, '')}</div>
       ${scopeChipsHTML(it.scope || (scopeOptions().gatos && (it.kind === 'Areia' || /gat/i.test(it.name)) ? 'gatos' : 'geral'), false)}`,
-    onOpen: () => bindScopeChips(),
+    onOpen: () => { bindScopeChips(); if (typeof restockPriceHint === 'function') restockPriceHint(it); },
     onSave: async (fd) => {
       const add = num(fd.get('add')); const cost = num(fd.get('cost'));
       if (add == null || isNaN(add) || add <= 0) { toast('Informe quanto comprou'); return false; }
@@ -1642,6 +1644,7 @@ function openRestock(it) {
       const buyDate = fd.get('buyDate') || today();
       if (buyDate > today()) { toast('A data da compra não pode ser no futuro'); return false; }
       // o que tem hoje + o que comprou
+      if (typeof addLot === 'function') addLot(it, st.left, add, fd.get('expiry') || null);
       it.qty = st.left + add; it.updated = today();
       if (fd.get('expiry')) it.expiry = fd.get('expiry');
       it.qty = Math.round(it.qty * 100) / 100; it.lastBuy = buyDate;
@@ -1651,10 +1654,13 @@ function openRestock(it) {
       const boughtQty = add;
       it.brand = (fd.get('brand') || '').toString().trim() || null; it.liked = fd.get('liked') || null;
       it.shop = (fd.get('shop') || '').toString().trim() || it.shop || null;
+      let rid = null;
       if (cost > 0) {
+        rid = uid();
         const cat = { 'Ração': 'Ração', 'Ração úmida / sachê': 'Ração úmida / sachê', 'Petisco': 'Petiscos', 'Areia': 'Areia', 'Medicamento': 'Medicamentos', 'Antipulgas / vermífugo': 'Antipulgas e vermífugos', 'Tapete higiênico': 'Tapete higiênico', 'Feno': 'Feno e verduras', 'Substrato / forração': 'Substrato e forração' }[it.kind] || 'Outros';
-        state.records.push({ id: uid(), type: 'despesa', petId: null, scope, created: Date.now(), category: cat, stockId: it.id, qtyBought: boughtQty, name: stockTitle(it), brand: it.brand || null, liked: it.liked || null, shop: it.shop || null, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
+        state.records.push({ id: rid, type: 'despesa', petId: null, scope, created: Date.now(), category: cat, stockId: it.id, qtyBought: boughtQty, name: stockTitle(it), brand: it.brand || null, liked: it.liked || null, shop: it.shop || null, date: buyDate, cost, installments: Math.max(1, Math.round(num(fd.get('installments')) || 1)), notes: null });
       }
+      it.buys = [{ d: buyDate, q: add, cost: cost > 0 ? cost : null, shop: it.shop, brand: it.brand, exp: fd.get('expiry') || null, rid }, ...(it.buys || [])].slice(0, 100);
       await save(); toast('Estoque atualizado'); render();
     },
   });
@@ -2093,7 +2099,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v60';
+const APP_VER = 'v61';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

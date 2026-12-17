@@ -589,3 +589,16 @@ html:not([data-theme="dark"]) .hello { border: 2px solid transparent !important;
 .cp-n { font-weight: 700; }
 .cp-v small { color: var(--muted); }
 .cp-row .bar-wrap { width: 100%; }
+.st-hist { margin-top: 4px; padding: 4px 10px; font-size: .78rem; }
+.lot-line { margin-top: 4px; }
+.lot-line b { color: var(--warn); }
+.best-p { color: var(--ok); }
+.price-hint { margin: -2px 0 10px; color: var(--muted); }
+.hist-sum { padding: 10px 12px; }
+.loss-top { margin: 0 0 8px; color: var(--bad); }
+.item[data-stock] { flex-wrap: wrap; }
+.item[data-stock] .body { flex: 1 1 calc(100% - 64px); }
+.item[data-stock] > .right { flex: 1 1 100%; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-top: 4px; text-align: right; }
+.item[data-stock] > .right > .row { margin-top: 0 !important; margin-left: auto; }
+.item[data-stock] .st-hist, .item[data-stock] [data-fixuse], .item[data-stock] [data-discard] { border: 0; background: none; padding: 2px 0; color: var(--brand); font-size: .82rem; text-align: left; }
+.lot-line .lot { padding-left: 1.4em; }
