@@ -161,16 +161,20 @@ function adherence(r, days = 7) {
   return { tot, ok };
 }
 // Aviso na hora da dose enquanto o app está aberto (com o app fechado, só com nuvem, na etapa final)
-const doseNotified = new Set();
+// Uma notificação por dose, nunca repetida (mesmo reabrindo o app)
+const doseNotified = new Set(JSON.parse(localStorage.getItem('mp-dose-notified') || '[]').filter((k) => k.slice(0, 10) >= addDays(today(), -1)));
 async function doseTick() {
   const due = dosesFor(today()).filter((d) => doseState(d) === 'agora' && !doseNotified.has(d.key + d.r.id));
   if (!due.length) return;
   due.forEach((d) => doseNotified.add(d.key + d.r.id));
+  try { localStorage.setItem('mp-dose-notified', JSON.stringify([...doseNotified])); } catch {}
   const txt = due.map((d) => `${d.pet.name}: ${d.r.name}${d.r.dose ? ' (' + d.r.dose + ')' : ''}`).join('\n');
   toast('💊 Hora do remédio: ' + due.map((d) => d.pet.name).join(', '));
   if ('Notification' in window && Notification.permission === 'granted') {
     const reg = await navigator.serviceWorker?.getRegistration();
-    const opts = { body: txt, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'dose-' + due[0].key };
+    const dar = due.map((d) => d.r.id + '|' + d.key).join(',');
+    const opts = { body: txt, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'dose-' + due[0].key, data: { url: './#home', dar },
+      actions: [{ action: 'dar', title: due.length > 1 ? '✓ Dei todos' : '✓ Dei o remédio' }, { action: 'ver', title: 'Abrir' }] };
     if (reg) reg.showNotification('💊 Hora do remédio', opts); else new Notification('💊 Hora do remédio', opts);
   }
   if ((location.hash || '#home') === '#home' || location.hash.startsWith('#pet/')) render();

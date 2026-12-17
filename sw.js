@@ -1,5 +1,5 @@
 // Cache para funcionar offline. Mude a versão ao publicar uma atualização.
-const CACHE = 'meus-pets-v47';
+const CACHE = 'meus-pets-v48';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'extras.js', 'icons.js', 'qrcode.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo-96.png', 'inicial.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -19,5 +19,12 @@ self.addEventListener('fetch', (e) => {
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow('./#agenda'))));
+  const d = e.notification.data || {};
+  const dar = e.action === 'dar' && d.dar ? d.dar : '';
+  const url = dar ? './?dar=' + encodeURIComponent(dar) + '#home' : (d.url || './#agenda');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs[0];
+    if (c) { if (dar) c.postMessage({ dar }); else if (d.url && c.navigate) c.navigate(d.url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

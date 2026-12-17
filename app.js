@@ -559,7 +559,7 @@ async function saveSpecies({ sp, others }) {
   state.settings.otherSpecies = others;
   await save();
 }
-const needsWelcome = () => !state.pets.length && !state.settings.species;
+const needsWelcome = () => !state.pets.length && !state.settings.species && !state.settings.welcomeSkipped;
 function renderWelcome() {
   setChrome('Meus Pets');
   document.body.classList.add('welcoming');
@@ -568,6 +568,7 @@ function renderWelcome() {
     ${speciesPickerHTML([], [])}
     <button class="btn primary w-go" id="wGo" disabled>Continuar</button>
     <p class="small muted w-note">Dá para mudar depois em Ajustes.</p>
+    <p class="w-note"><button class="btn ghost sm" id="wSkip">Pular por agora</button></p>
     <p class="small w-note"><label class="link">Já usa o app? Importar backup<input type="file" id="impW" accept=".json,application/json" hidden></label></p></div>`;
   const get = bindSpeciesPicker(view, (v) => ($('#wGo').disabled = !v.sp.length));
   $('#wGo').onclick = async () => {
@@ -576,6 +577,7 @@ function renderWelcome() {
     await saveSpecies(v); document.body.classList.remove('welcoming'); go('pets'); render();
   };
   $('#impW').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+  $('#wSkip').onclick = async () => { state.settings.welcomeSkipped = true; await save(); document.body.classList.remove('welcoming'); go('pets'); render(); };
 }
 function speciesSettingsHTML() {
   const sel = (state.settings.species || knownSpecies().filter((x) => SPECIES[x]));
@@ -1371,7 +1373,7 @@ function openContactForm(c) {
     onSave: async (fd) => {
       const data = Object.fromEntries(CONTACT_FIELDS.map((f) => [f.k, (fd.get(f.k) || '').toString().trim()]));
       if (c) Object.assign(c, data); else state.contacts.push({ id: uid(), created: Date.now(), ...data });
-      await save(); toast('Contato salvo'); render();
+      await save(); toast('Contato salvo ✓'); render();
     },
     onDelete: c ? async () => { state.contacts = state.contacts.filter((x) => x.id !== c.id); await save(); toast('Contato excluído'); render(); } : null,
   });
@@ -1535,7 +1537,7 @@ function openStockForm(it) {
       data.updated = today();
       Object.assign(data, { lasts: null, daily: null, dailyUnit: null });
       if (it) Object.assign(it, data); else state.stock.push({ id: uid(), created: Date.now(), ...data });
-      await save(); toast('Estoque salvo'); render();
+      await save(); toast('Estoque salvo ✓'); render();
     },
     onDelete: it ? async () => { state.stock = state.stock.filter((x) => x.id !== it.id); await save(); toast('Item excluído'); render(); } : null,
   });
@@ -1750,7 +1752,7 @@ function openPetForm(pet) {
       data.photo = photo;
       if (pet) Object.assign(pet, data);
       else { data.id = uid(); data.created = Date.now(); state.pets.push(data); }
-      await save(); toast('Pet salvo'); pet ? render() : go('pet/' + data.id);
+      await save(); toast('Pet salvo ✓'); pet ? render() : go('pet/' + data.id);
     },
     onDelete: pet ? async () => {
       if (!confirm(`Excluir ${pet.name} e todos os registros dele(a)?`)) return;
@@ -1862,7 +1864,7 @@ function openRecordForm(rec) {
           if (typeof stockAfterRecord === 'function') stockAfterRecord(r);
         }
       } else Object.assign(rec, data);
-      await save(); toast(petIds.length > 1 ? `Salvo para ${petIds.length} pets` : 'Salvo'); render();
+      await save(); toast(petIds.length > 1 ? `Salvo para ${petIds.length} pets ✓` : 'Salvo ✓'); render();
     },
     onDelete: isNew ? null : async () => {
       for (const fid of recFiles(rec)) await fileDel(fid);
@@ -2049,7 +2051,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v47';
+const APP_VER = 'v48';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
@@ -2295,7 +2297,7 @@ async function notifyDue(force) {
   const lines = due.map((x) => `${x.pet.name}: ${reminderLabel(x)} (${relDays(x.when)})`).concat(low.map((it) => `📦 ${stockTitle(it)} ${stockStatus(it).low ? 'acabando' : 'vencendo'}`), notifyExtras());
   const body = lines.slice(0, 6).join('\n') + (lines.length > 6 ? `\n+${lines.length - 6}` : '');
   const reg = await navigator.serviceWorker?.getRegistration();
-  const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-hoje' };
+  const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-hoje', data: { url: './#agenda' } };
   const ttl = `🐾 ${lines.length} aviso(s) de hoje`;
   if (reg) reg.showNotification(ttl, opts); else new Notification(ttl, opts);
 }
@@ -2353,6 +2355,16 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     history.replaceState(null, '', location.pathname + location.hash);
   }
   applyTheme();
+  await applyNotifAction(new URLSearchParams(location.search).get('dar'));
   render();
   notifyDue(false);
 })();
+/* "Dei o remédio" tocado direto na notificação */
+async function applyNotifAction(dar) {
+  if (!dar || typeof setDose !== 'function') return;
+  const list = dar.split(',').map((x) => x.split('|')).filter((x) => x.length === 2);
+  for (const [rid, key] of list) { const r = state.records.find((x) => x.id === rid); if (r && !(r.doses || {})[key]) await setDose(rid, key, new Date().toISOString()); }
+  if (list.length) setTimeout(() => toast(list.length > 1 ? `${list.length} doses registradas ✓` : 'Dose registrada ✓'), 300);
+  history.replaceState(null, '', location.pathname + (location.hash || '#home'));
+}
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.dar) applyNotifAction(e.data.dar); });
