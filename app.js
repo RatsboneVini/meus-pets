@@ -434,6 +434,31 @@ function bindItems(root = view) {
   hydrateThumbs(root);
 }
 
+/* ---------- Aviso: "seus lembretes estão ligados?" ---------- */
+function notifState() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (!('Notification' in window)) return ios && !standalone ? 'ios-install' : 'unsupported';
+  return Notification.permission; // granted | denied | default
+}
+function notifNudgeHTML() {
+  const st = notifState();
+  if (st === 'granted' || st === 'unsupported') return '';
+  if ((state.settings.nudgeUntil || '') > today()) return '';
+  const msg = st === 'denied'
+    ? 'Os avisos estão bloqueados no navegador. Toque no cadeado ao lado do endereço (ou em Ajustes do celular → Notificações) e permita os avisos do Meus Pets.'
+    : st === 'ios-install'
+      ? 'No iPhone, os avisos só funcionam com o app na Tela de Início: toque em Compartilhar → "Adicionar à Tela de Início" e abra por lá.'
+      : 'Ligue os avisos para não perder vacina, remédio, vermífugo e ração acabando.';
+  return `<div class="notif-nudge" id="notifNudge"><div style="font-size:1.6rem">${ph('bell-ringing')}</div><div style="flex:1"><div class="nn-t">Seus lembretes estão ligados?</div>
+    <div class="small">${msg}</div><div class="row">${st === 'default' ? '<button class="btn sm primary" id="nnOn">Ligar avisos</button>' : ''}<button class="btn sm ghost" id="nnLater">Agora não</button></div></div></div>`;
+}
+function bindNotifNudge() {
+  const on = $('#nnOn'), later = $('#nnLater');
+  if (on) on.onclick = async () => { await enableNotifications(); render(); };
+  if (later) later.onclick = async () => { state.settings.nudgeUntil = addDays(today(), 7); await save(); $('#notifNudge')?.remove(); };
+}
+
 function renderHome() {
   setChrome('Meus Pets');
   if (!state.pets.length) { view.innerHTML = petsEmptyHTML(); bindPetsEmpty(); return; }
@@ -441,7 +466,7 @@ function renderHome() {
   const late = rem.filter((x) => x.when < today());
   const soon = rem.filter((x) => x.when >= today() && diffDays(x.when, today()) <= 14);
   const meds = state.records.filter((r) => r.type === 'remedio' && petById(r.petId) && medStatus(r).active);
-  let html = homeHelloHTML(late, soon) + homeTopExtras();
+  let html = homeHelloHTML(late, soon) + notifNudgeHTML() + homeTopExtras();
   // Próximos dias, agrupado por dia
   html += `<div class="sec-h"><h2>${ph('calendar-dots', 'inl')} Próximos dias</h2>${late.length ? `<span class="badge bad">${late.length} atrasado(s)</span>` : ''}<a href="#agenda" class="sec-link">Agenda ›</a></div>`;
   if (late.length || soon.length) {
@@ -471,6 +496,7 @@ function renderHome() {
   view.innerHTML = html;
   bindItems();
   bindHomeExtras();
+  bindNotifNudge();
   view.querySelectorAll('[data-dchip]').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
     const [id, k, st] = b.dataset.dchip.split('|');
@@ -1242,17 +1268,18 @@ function renderConfig() {
   view.innerHTML = `
   ${speciesSettingsHTML()}
   ${driveSectionHTML()}
-  <h2>Backup em arquivo</h2>
+  <h2>🔒 Seus dados são seus</h2>
   <div class="card stack">
-    <p class="small muted" style="margin:0">Seus dados ficam guardados só neste aparelho, sem conta e sem custo. Faça um backup de vez em quando
-      (salve o arquivo no Google Drive, por exemplo). Para usar no celular e no computador, exporte num e importe no outro.</p>
+    <p class="small data-own" style="margin:0"><b>Seus dados são seus.</b> Ficam guardados só neste aparelho, sem conta. Exportar é <b>sempre grátis</b>, sem limite de pets, vacinas ou registros, e nenhuma atualização vai esconder o seu histórico.</p>
+    <p class="small muted" style="margin:0">Faça um backup de vez em quando (salve o arquivo no Google Drive, por exemplo). Para usar no celular e no computador, exporte num e importe no outro.</p>
     ${state.settings.drive?.enabled ? '' : state.settings.lastBackup ? `<p class="small" style="margin:0">Último backup: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}</p>` : '<p class="small" style="margin:0"><span class="badge warn">Nenhum backup feito ainda</span></p>'}
     <div class="row"><button class="btn primary" id="exp">⬇️ Exportar backup</button>
     <label class="btn">⬆️ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
   </div>
   <h2>Avisos</h2>
-  <div class="card stack"><p class="small muted" style="margin:0">O app avisa dos lembretes do dia quando é aberto. Para receber alarmes mesmo com o app fechado,
-    use "Enviar lembretes para o calendário" na Agenda: eles vão para o calendário do seu celular (Google Agenda / Apple Calendário).</p>
+  <div class="card stack"><p class="small" style="margin:0">Situação: <b>${{ granted: '✅ avisos ligados', denied: '⛔ bloqueados no navegador', default: '⚪ ainda não ligados', 'ios-install': '📱 adicione à Tela de Início para ligar', unsupported: 'este navegador não mostra avisos' }[notifState()]}</b></p>
+    <p class="small muted" style="margin:0">Hoje o app avisa quando é aberto. Para receber alarmes mesmo com o app fechado,
+    use "Enviar ao calendário": os lembretes vão para o calendário do celular (Google Agenda / Apple Calendário).</p>
     <div class="row"><button class="btn" id="notif">🔔 Ativar avisos</button><button class="btn" id="ics">📲 Enviar ao calendário</button></div></div>
   ${typeof diarySettingsHTML === 'function' ? diarySettingsHTML() : ''}
   <h2>Aparência</h2>
@@ -2022,7 +2049,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v46';
+const APP_VER = 'v47';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
@@ -2272,6 +2299,21 @@ async function notifyDue(force) {
   const ttl = `🐾 ${lines.length} aviso(s) de hoje`;
   if (reg) reg.showNotification(ttl, opts); else new Notification(ttl, opts);
 }
+
+/* ---------------- Teclado do celular: nada fica escondido ---------------- */
+(function keyboardGuard() {
+  const vv = window.visualViewport; if (!vv) return;
+  const upd = () => {
+    document.documentElement.style.setProperty('--vvh', vv.height + 'px');
+    document.body.classList.toggle('kb', vv.height < window.innerHeight * 0.75 && /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || ''));
+  };
+  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+  document.addEventListener('focusin', (e) => {
+    const el = e.target; if (!/INPUT|TEXTAREA/.test(el.tagName) || /checkbox|radio|file|date|time/.test(el.type)) return;
+    setTimeout(() => { upd(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300);
+  });
+  document.addEventListener('focusout', () => setTimeout(upd, 100));
+})();
 
 /* ---------------- Instalação (PWA) ---------------- */
 let installEvt;
