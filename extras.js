@@ -2088,3 +2088,129 @@ function treatCardHTML(id) {
   });
   return done;
 }; }
+
+/* ================= Gastos: fixos que se repetem, custo por pet, reembolso do convênio, previsão ================= */
+const REPEAT_STEP = { 'Todo mês': 1, 'A cada 2 meses': 2, 'A cada 3 meses': 3, 'Todo ano': 12 };
+const REPEAT_FIELD = { k: 'repeat', label: 'Gasto fixo (repete sozinho)', t: 'select', req: true, def: () => 'Não se repete', opts: ['Não se repete', ...Object.keys(REPEAT_STEP)] };
+const REIMB_OPTS = ['Não tem', 'Vou pedir', 'Já pedi', 'Recebido'];
+const REIMB_FIELDS = [{ k: 'reimb', label: 'Reembolso do convênio', t: 'select', req: true, def: () => 'Não tem', opts: REIMB_OPTS, half: true }, { k: 'reimbVal', label: 'Valor que voltou (R$)', t: 'money', half: true }];
+const hasPlans = () => state.pets.some((p) => p.plan && (p.plan.op || p.plan.name));
+{ const df = TYPES.despesa.fields; const i = df.findIndex((x) => x.k === 'installments'); df.splice(i + 1, 0, REPEAT_FIELD); }
+for (const t of ['saude', 'vacina', 'remedio', 'despesa']) {
+  const base = TYPES[t].fields;
+  Object.defineProperty(TYPES[t], 'fields', { configurable: true, get() {
+    if (!hasPlans()) return base;
+    const out = base.slice(), i = out.findIndex((x) => x.k === 'notes') - 1;
+    out.splice(i + 1, 0, ...REIMB_FIELDS); return out;
+  } });
+}
+const isFixed = (r) => r.type === 'despesa' && REPEAT_STEP[r.repeat] && !r.fromRepeat;
+const reimbOn = (r) => r.reimb && r.reimb !== 'Não tem';
+function runRepeats() {
+  const t = today(); let n = 0; const gids = {};
+  for (const r of state.records.filter(isFixed)) {
+    const step = REPEAT_STEP[r.repeat]; let k = (r.repeatN || 0) + 1;
+    for (let d = addMonthsTo(r.date, k * step); d <= t && k < 600; k++, d = addMonthsTo(r.date, k * step)) {
+      const c = { ...r, id: uid(), date: d, created: Date.now(), fromRepeat: r.id, repeat: 'Não se repete', repeatN: undefined, reimb: undefined, reimbVal: undefined };
+      delete c.fileIds; delete c.fileId;
+      if (r.groupId) c.groupId = gids[r.groupId + d] || (gids[r.groupId + d] = uid());
+      state.records.push(c); r.repeatN = k; n++;
+    }
+  }
+  return n;
+}
+let repeatsDay = '';
+{ const _render = render; render = function (...a) {
+  if (state && state.records && repeatsDay !== today()) {
+    repeatsDay = today(); const n = runRepeats();
+    if (n) { save(); setTimeout(() => toast(`🔁 ${n} gasto(s) fixo(s) lançado(s) sozinho(s)`), 600); }
+  }
+  return _render.apply(this, a); }; }
+// datas que um fixo ainda vai lançar dentro do mês ym
+function fixedDue(r, ym) {
+  const step = REPEAT_STEP[r.repeat], out = [];
+  for (let k = (r.repeatN || 0) + 1; k < 600; k++) { const d = addMonthsTo(r.date, k * step); if (d.slice(0, 7) > ym) break; if (d.slice(0, 7) === ym) out.push(d); }
+  return out;
+}
+function scopePets(r) {
+  if (r.petId) return [r.petId];
+  const sc = r.scope || 'geral';
+  const sp = sc === 'gatos' ? 'Gato' : sc === 'caes' ? 'Cachorro' : sc.startsWith('sp:') ? sc.slice(3) : null;
+  const l = state.pets.filter((p) => !sp || p.species === sp);
+  return (l.length ? l : state.pets).map((p) => p.id);
+}
+function gastosTopHTML({ selM, thisM, f, base, mName }) {
+  const ym = selM || (f.period === 'tudo' ? '' : thisM);
+  if (!ym || ym < thisM) return '';
+  const okPet = (r) => !f.pet || (f.pet === '__geral' ? !petById(r.petId) : r.petId === f.pet);
+  const fixed = state.records.filter((r) => isFixed(r) && okPet(r));
+  const due = fixed.flatMap((r) => fixedDue(r, ym).map((d) => ({ r, d })));
+  const already = base.filter((r) => r.date.startsWith(ym)).reduce((s, r) => s + Number(r.cost), 0);
+  const parc = base.filter((r) => r._parcel && r.date.startsWith(ym)).reduce((s, r) => s + Number(r.cost), 0);
+  const dueT = due.reduce((s, x) => s + Number(x.r.cost) / Math.max(1, Math.round(Number(x.r.installments) || 1)), 0);
+  if (!due.length && !parc && !fixed.length) return '';
+  return `<div class="card fc-card"><div class="row" style="justify-content:space-between;align-items:baseline"><b>🔮 Previsão de ${esc(mName(ym).split(' ')[0].toLowerCase())}</b><b class="fc-v">${money(already + dueT)}</b></div>
+    <div class="small muted">${money(already)} já lançado${parc ? ` (inclui ${money(parc)} de parcelas)` : ''}${due.length ? ` + ${money(dueT)} de ${due.length} gasto(s) fixo(s) que ainda vão cair` : ''}</div>
+    ${due.length ? `<div class="fc-list">${due.sort((a, b) => a.d.localeCompare(b.d)).map(({ r, d }) => `<span class="chip">🔁 ${fmtD(d).slice(0, 5)} · ${esc(r.name || r.category)} · ${money(Number(r.cost) / Math.max(1, Math.round(Number(r.installments) || 1)))}</span>`).join('')}</div>` : ''}</div>`;
+}
+function gastosMoreHTML({ selM, thisM, f, base, inP, mName }) {
+  let h = '';
+  // gastos fixos
+  const fixed = state.records.filter((r) => isFixed(r) && (!f.pet || (f.pet === '__geral' ? !petById(r.petId) : r.petId === f.pet)));
+  const fixedG = []; const seen = new Set();
+  for (const r of fixed) { const k = r.groupId || r.id; if (seen.has(k)) { const g = fixedG.find((x) => x.k === k); g.cost += Number(r.cost); g.n++; continue; } seen.add(k); fixedG.push({ k, r, cost: Number(r.cost), n: 1 }); }
+  const perMonth = fixedG.reduce((s, g) => s + g.cost / REPEAT_STEP[g.r.repeat], 0);
+  h += `<h2>🔁 Gastos fixos ${fixedG.length ? `<span class="badge">${money(perMonth)}/mês</span>` : ''}</h2>`;
+  h += fixedG.length ? `<div class="list">${fixedG.map(({ r, cost, n }) => {
+    const next = addMonthsTo(r.date, ((r.repeatN || 0) + 1) * REPEAT_STEP[r.repeat]);
+    return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(r.name || r.category)}</div>
+      <div class="s">${esc(r.repeat)} · ${n > 1 ? n + ' pets' : esc(whoLabel(r))} · próximo em ${fmtD(next)}</div></div><div class="right"><b>${money(cost)}</b></div></div>`; }).join('')}</div>
+      <p class="muted small">Eles entram sozinhos na data. Para parar, abra o gasto e troque para "Não se repete".</p>`
+    : `<p class="muted small">Ração, areia ou plano de saúde todo mês? Ao lançar o gasto, escolha "Todo mês" em "Gasto fixo" e ele entra sozinho nos próximos meses.</p>`;
+  // custo por pet
+  if (!f.pet && state.pets.length > 1) {
+    const ym = selM || thisM, y = ym.slice(0, 4);
+    const all = state.records.filter((r) => Number(r.cost) > 0 && r.date && (petById(r.petId) || (r.type === 'despesa' && !r.petId))).flatMap(costParts);
+    const per = Object.fromEntries(state.pets.map((p) => [p.id, { m: 0, y: 0, shared: 0 }]));
+    for (const r of all) {
+      if (!r.date.startsWith(y)) continue;
+      const ids = scopePets(r), v = Number(r.cost) / ids.length;
+      for (const id of ids) { const o = per[id]; if (!o) continue; o.y += v; if (r.date.startsWith(ym)) o.m += v; if (!r.petId) o.shared += v; }
+    }
+    const rows = state.pets.map((p) => [p, per[p.id]]).filter(([, o]) => o.y > 0).sort((a, b) => b[1].y - a[1].y);
+    if (rows.length) {
+      const mx = rows[0][1].y || 1, mon = mName(ym).split(' ')[0].toLowerCase();
+      h += `<h2>🐾 Custo por pet</h2><div class="card">${rows.map(([p, o]) => `<button class="cp-row" data-gpet2="${p.id}"><div class="cp-top"><span class="cp-n">${petIcon(p)} ${esc(p.name)}</span><span class="cp-v"><b>${money(o.m)}</b> <small>em ${mon}</small></span></div>
+        <div class="bar-wrap"><div class="bar" style="width:${(o.y / mx) * 100}%"></div></div><div class="small muted">${money(o.y)} em ${y}${o.shared ? ` · ${money(o.shared)} de uso comum` : ''}</div></button>`).join('')}</div>
+        <p class="muted small">Compras de uso comum (ex.: areia para todos os gatos) são divididas entre os pets daquele grupo.</p>`;
+    }
+  }
+  // reembolso do convênio
+  const rb = state.records.filter((r) => reimbOn(r) && Number(r.cost) > 0 && (!f.pet || r.petId === f.pet));
+  if (rb.length || hasPlans()) {
+    const ask = rb.filter((r) => r.reimb === 'Vou pedir'), wait = rb.filter((r) => r.reimb === 'Já pedi');
+    const got = rb.filter((r) => r.reimb === 'Recebido' && (!selM || (r.reimbDate || r.date || '').startsWith(selM)));
+    const s = (l) => l.reduce((t, r) => t + Number(r.cost), 0), sg = got.reduce((t, r) => t + (Number(r.reimbVal) || 0), 0);
+    h += `<h2>🪪 Reembolso do convênio</h2><div class="stats">
+      <div class="stat"><div class="v">${ask.length}</div><div class="l">A pedir · ${money(s(ask))}</div></div>
+      <div class="stat"><div class="v">${wait.length}</div><div class="l">Pedidos, aguardando · ${money(s(wait))}</div></div>
+      <div class="stat"><div class="v">${money(sg)}</div><div class="l">Já voltou${selM ? ' em ' + esc(mName(selM).split(' ')[0].toLowerCase()) : ''}</div></div></div>`;
+    const pend = ask.concat(wait).sort((a, b) => a.date.localeCompare(b.date));
+    h += pend.length ? `<div class="list">${pend.map((r) => `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(TYPES[r.type].title(r))}</div>
+      <div class="s">${esc(whoLabel(r))} · ${fmtD(r.date)} · <span class="badge ${r.reimb === 'Vou pedir' ? 'warn' : ''}">${esc(r.reimb)}</span></div></div>
+      <div class="right"><b>${money(r.cost)}</b><div class="row" style="gap:4px;justify-content:flex-end;margin-top:4px">${r.reimb === 'Vou pedir' ? `<button class="btn sm" data-rbstep="${r.id}">Já pedi</button>` : `<button class="btn sm primary" data-rbstep="${r.id}">Voltou</button>`}</div></div></div>`).join('')}</div>`
+      : `<p class="muted small">${rb.length ? 'Nenhum reembolso pendente.' : 'Ao lançar uma consulta, exame, vacina ou gasto, marque "Vou pedir" em "Reembolso do convênio" para acompanhar aqui.'}</p>`;
+  }
+  return h;
+}
+function bindGastosExtra(root) {
+  root.querySelectorAll('[data-gpet2]').forEach((b) => (b.onclick = () => { gastosFilter.pet = b.dataset.gpet2; renderGastos(); scrollTo(0, 0); }));
+  root.querySelectorAll('[data-rbstep]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation(); const r = state.records.find((x) => x.id === b.dataset.rbstep); if (!r) return;
+    if (r.reimb === 'Vou pedir') { r.reimb = 'Já pedi'; r.reimbAsked = today(); save().then(() => { toast('Marcado como pedido ✓'); render(); }); return; }
+    openModal({ title: '🪪 Reembolso recebido', saveLabel: 'Salvar',
+      body: `<p class="small muted" style="margin-top:0">${esc(TYPES[r.type].title(r))} · ${money(r.cost)}</p>${fieldHTML({ k: 'reimbVal', label: 'Quanto voltou? (R$)', t: 'money' }, r.reimbVal ?? r.cost)}${fieldHTML({ k: 'reimbDate', label: 'Quando voltou', t: 'date' }, today())}`,
+      onSave: async (fd) => { const v = num(fd.get('reimbVal')); if (v == null || isNaN(v)) { toast('Informe o valor'); return false; }
+        Object.assign(r, { reimb: 'Recebido', reimbVal: v, reimbDate: fd.get('reimbDate') || today() }); await save(); toast('Reembolso salvo ✓'); render(); } });
+  }));
+}

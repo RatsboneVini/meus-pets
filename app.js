@@ -1148,6 +1148,7 @@ function renderGastos() {
     ${selM ? `<div class="stat"><div class="v">${cats.length}</div><div class="l">Categorias com gasto</div></div>` : `<div class="stat"><div class="v">${money(totalP / monthsWith)}</div><div class="l">Média por mês</div></div>`}
     <div class="stat"><div class="v">${inP.length}</div><div class="l">Lançamentos</div></div>
     ${futureParc.length ? `<div class="stat"><div class="v">${money(sum(futureParc))}</div><div class="l">Parcelas a pagar nos próximos meses (${futureParc.length})</div></div>` : ''}</div>`;
+  if (typeof gastosTopHTML === 'function') h += gastosTopHTML({ selM, thisM, f, base, mName });
   // por categoria
   const budgetCats = Object.keys(budgets).filter((c) => budgets[c] > 0 && !byCat[c]);
   h += `<h2>Por categoria <button class="btn sm" id="gBudget" style="float:right">🎯 Limites por mês</button></h2>`;
@@ -1177,6 +1178,7 @@ function renderGastos() {
       return `<button class="mcol ${m === selM ? 'sel' : ''} ${m > thisM ? 'fut' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace('R$', '').trim().replace(/,\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
     }).join('')}</div></div><p class="muted small">Toque num mês para ver os gastos dele.</p>`;
   }
+  if (typeof gastosMoreHTML === 'function') h += gastosMoreHTML({ selM, thisM, f, base, inP, mName, perLabel });
   // lojas no período
   const shops = {};
   inP.filter((r) => !f.cat || finCategory(r) === f.cat).forEach((r) => { const k = (r.shop || '').trim(); if (!k) return; const s2 = shops[k.toLowerCase()] || (shops[k.toLowerCase()] = { name: k, total: 0, n: 0 }); s2.total += Number(r.cost); s2.n++; });
@@ -1223,6 +1225,7 @@ function renderGastos() {
   if (fx) fx.onclick = () => openDupFix(dg);
   $('#csv').onclick = () => exportCSV(recs);
   bindItems();
+  if (typeof bindGastosExtra === 'function') bindGastosExtra(view);
   if (state.pets.length) fab(() => openRecordForm({ type: 'despesa', petId: null, category: f.cat || undefined }), 'Novo gasto');
 }
 function openBrand(b) {
@@ -2090,7 +2093,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v59';
+const APP_VER = 'v60';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

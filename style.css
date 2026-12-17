@@ -579,3 +579,13 @@ html:not([data-theme="dark"]) .stat:nth-child(2) { border-color: var(--b3) !impo
 html:not([data-theme="dark"]) .stat:nth-child(3) { border-color: var(--b5) !important; }
 html:not([data-theme="dark"]) .stat:nth-child(4) { border-color: var(--b4) !important; }
 html:not([data-theme="dark"]) .hello { border: 2px solid transparent !important; background: linear-gradient(120deg, #fff6fa, #f8f4ff) padding-box, linear-gradient(120deg, var(--b1), var(--b4)) border-box !important; }
+.fc-card { margin-top: 12px; }
+.fc-v { font-size: 1.25rem; }
+.fc-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fc-list .chip { cursor: default; font-size: .8rem; }
+.cp-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 0; font: inherit; color: inherit; cursor: pointer; }
+.cp-row:last-child { border-bottom: 0; }
+.cp-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.cp-n { font-weight: 700; }
+.cp-v small { color: var(--muted); }
+.cp-row .bar-wrap { width: 100%; }
