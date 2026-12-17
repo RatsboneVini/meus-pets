@@ -1687,3 +1687,175 @@ function openBreathCounter(petId) {
   modal.addEventListener('close', () => { clearInterval(timer); timer = null; }, { once: true });
 }
 { const _orf = openRecordForm; openRecordForm = function (rec) { if (rec && rec.type === 'resp' && !rec.id) return openBreathCounter(rec.petId); return _orf(rec); }; }
+
+/* ================= Glicemia e insulina (pets diabéticos) ================= */
+const GLU_MOMENTS = ['Jejum / antes da comida', 'Antes da insulina', '2 horas depois', '4 horas depois', '6 horas depois', '8 horas depois', 'Curva glicêmica', 'Sintoma (fraqueza, tremor)', 'Outro'];
+TYPES.glicemia = {
+  label: 'Glicemia', plural: 'Glicemia', icon: '🩸',
+  fields: [F.date, { k: 'time', label: 'Hora', t: 'time', half: true, def: () => nowHM() }, { k: 'mgdl', label: 'Glicemia (mg/dL)', t: 'number', step: '1', req: true, half: true },
+    { k: 'moment', label: 'Quando foi medida', t: 'select', opts: GLU_MOMENTS }, F.notes],
+  title: (r) => `Glicemia ${Math.round(r.mgdl)} mg/dL${r.moment ? ' · ' + r.moment.toLowerCase() : ''}`,
+};
+TYPES.insulina = {
+  label: 'Insulina', plural: 'Insulina', icon: '💉',
+  fields: [F.date, { k: 'time', label: 'Hora', t: 'time', half: true, def: () => nowHM() }, { k: 'ui', label: 'Dose (unidades, UI)', t: 'number', step: '0.5', req: true, half: true },
+    { k: 'name', label: 'Insulina', t: 'text', ph: 'ex: Caninsulin, Lantus' }, { k: 'ate', label: 'Comeu antes?', t: 'select', opts: ['Sim, comeu bem', 'Comeu pouco', 'Não comeu'] }, F.notes],
+  title: (r) => `Insulina ${String(r.ui).replace('.', ',')} UI${r.name ? ' · ' + r.name : ''}`,
+};
+TYPE_COLOR.glicemia = 'c1'; TYPE_COLOR.insulina = 'c4';
+if (typeof TYPE_PH !== 'undefined') { TYPE_PH.glicemia = 'drop-half'; TYPE_PH.insulina = 'syringe'; }
+const hasGlu = (p) => p && (p.diabetic || state.records.some((r) => r.petId === p.id && (r.type === 'glicemia' || r.type === 'insulina')));
+PET_TABS.splice(PET_TABS.findIndex((t) => t[0] === 'remedio') + 1, 0, ['glicemia', '🩸 Glicemia', (p, active) => active || hasGlu(p)]);
+function gluRange(p) { return { min: Number(p.gluMin) || (isCat(p) ? 80 : 100), max: Number(p.gluMax) || (isCat(p) ? 300 : 250) }; }
+function gluLevel(p, v) {
+  const g = gluRange(p);
+  if (v < 60) return { k: 'bad', t: 'Muito baixa: risco de hipoglicemia' };
+  if (v < g.min) return { k: 'warn', t: 'Abaixo da faixa' };
+  if (v > 400) return { k: 'bad', t: 'Muito alta' };
+  if (v > g.max) return { k: 'warn', t: 'Acima da faixa' };
+  return { k: 'ok', t: 'Dentro da faixa' };
+}
+function gluChart(p, days = 14) {
+  const from = addDays(today(), -days + 1);
+  const pts = recsOf(p.id, 'glicemia').filter((r) => r.mgdl && r.date >= from).map((r) => ({ r, t: parseD(r.date).getTime() + (r.time ? (Number(r.time.slice(0, 2)) * 60 + Number(r.time.slice(3, 5))) * 60000 : 12 * 3600000), v: Number(r.mgdl) })).sort((a, b) => a.t - b.t);
+  if (!pts.length) return '';
+  const g = gluRange(p), W = 600, H = 220, L = 40, R = 12, T = 12, B = 28;
+  const x0 = parseD(from).getTime(), x1 = parseD(today()).getTime() + 864e5;
+  const y1 = Math.max(450, ...pts.map((q) => q.v + 20)), y0 = 0;
+  const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  let grid = `<rect x="${L}" y="${Y(g.max)}" width="${W - L - R}" height="${Y(g.min) - Y(g.max)}" fill="#d9f5e3" opacity=".7"/>`;
+  for (const v of [0, 100, 200, 300, 400].filter((v) => v <= y1)) grid += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lbl" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  const path = pts.map((q, i) => `${i ? 'L' : 'M'}${X(q.t).toFixed(1)},${Y(q.v).toFixed(1)}`).join(' ');
+  const col = (v) => ({ ok: '#3f8f6b', warn: '#b8741a', bad: '#c2415d' })[gluLevel(p, v).k];
+  return `<div class="card"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de glicemia">${grid}<path class="line" d="${path}"/>
+    ${pts.map((q) => `<circle cx="${X(q.t)}" cy="${Y(q.v)}" r="5" fill="${col(q.v)}"><title>${fmtD(q.r.date)} ${q.r.time || ''}: ${q.v} mg/dL</title></circle>`).join('')}
+    <text class="lbl" x="${L}" y="${H - 8}">${fmtD(from)}</text><text class="lbl" x="${W - R}" y="${H - 8}" text-anchor="end">hoje</text></svg>
+    <div class="small muted">Faixa verde = meta de ${g.min} a ${g.max} mg/dL. Últimos ${days} dias.</div></div>`;
+}
+function gluTabHTML(p) {
+  const g = gluRange(p), gl = recsOf(p.id, 'glicemia'), ins = recsOf(p.id, 'insulina');
+  const last = gl[0], lv = last && gluLevel(p, Number(last.mgdl));
+  const insToday = ins.filter((r) => r.date === today());
+  const curve = gl.filter((r) => r.date === today()).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  let h = alertsHTML(smartAlerts(p.id).filter((a) => a.icon === '🩸'));
+  h += `<div class="hh-grid"><div class="card hh"><b>🩸 Última glicemia</b>${last ? `<div class="hh-v">${Math.round(last.mgdl)}<small> mg/dL</small></div>
+      <div class="small muted">${fmtD(last.date)}${last.time ? ' ' + last.time : ''}${last.moment ? ' · ' + esc(last.moment) : ''}</div><span class="badge ${lv.k}">${lv.t}</span>`
+      : '<div class="small muted" style="margin:6px 0">Nenhuma medição ainda.</div>'}
+      <button class="btn sm primary" data-add="glicemia" style="margin-top:8px">🩸 Medir glicemia</button></div>
+    <div class="card hh"><b>💉 Insulina hoje</b><div class="hh-v">${insToday.length}<small> dose(s)</small></div>
+      <div class="small muted">${insToday.map((r) => `${r.time || ''} ${String(r.ui).replace('.', ',')} UI`).join(' · ') || 'Nenhuma dose anotada hoje'}</div>
+      <button class="btn sm primary" data-add="insulina" style="margin-top:8px">💉 Anotar insulina</button></div></div>`;
+  h += `<div class="sec-h"><h2>📈 Gráfico</h2><button class="btn sm ghost" id="gluRange">🎯 Meta: ${g.min}–${g.max}</button></div>` + (gluChart(p) || '<p class="muted small">O gráfico aparece com a primeira medição.</p>');
+  if (curve.length > 1) h += `<h3>Curva de hoje</h3><div class="chips" style="flex-wrap:wrap">${curve.map((r) => `<span class="chip ${gluLevel(p, Number(r.mgdl)).k === 'ok' ? '' : 'active'}">${r.time || '?'} · ${Math.round(r.mgdl)}</span>`).join('')}</div>`;
+  h += `<p class="small muted">A meta e a dose de insulina são definidas pelo veterinário. Para o app lembrar do horário da insulina, cadastre-a também em <b>Medicamentos</b> com os horários.</p>`;
+  const list = gl.concat(ins).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))).slice(0, 40);
+  if (list.length) h += `<h2>Registros</h2><div class="list">${list.map((r) => recordItem(r)).join('')}</div>`;
+  return h;
+}
+function openGluRange(p) {
+  const g = gluRange(p);
+  openModal({ title: '🎯 Meta de glicemia', body: `<p class="small muted" style="margin-top:0">Use a faixa que o veterinário passou. O app avisa quando a medição sair dela.</p>
+    <div class="field-row">${fieldHTML({ k: 'gmin', label: 'Mínimo (mg/dL)', t: 'number' }, g.min)}${fieldHTML({ k: 'gmax', label: 'Máximo (mg/dL)', t: 'number' }, g.max)}</div>`,
+    onSave: async (fd) => { const a = Number(fd.get('gmin')), b = Number(fd.get('gmax')); if (!(a > 0 && b > a)) { toast('Confira os valores'); return false; }
+      p.gluMin = a; p.gluMax = b; await save(); toast('Meta salva ✓'); render(); } });
+}
+function gluAlerts(p) {
+  const out = [], r = recsOf(p.id, 'glicemia')[0];
+  if (r && r.date >= addDays(today(), -2)) {
+    const v = Number(r.mgdl), lv = gluLevel(p, v);
+    if (lv.k === 'bad' && v < 60) out.push({ pet: p, level: 'bad', icon: '🩸', text: `${p.name}: glicemia ${v} mg/dL, muito baixa. Ofereça comida se estiver acordado e ligue para o veterinário agora. Não dê insulina` });
+    else if (lv.k === 'bad') out.push({ pet: p, level: 'bad', icon: '🩸', text: `${p.name}: glicemia ${v} mg/dL, muito alta. Avise o veterinário` });
+    else if (lv.k === 'warn') out.push({ pet: p, level: 'warn', icon: '🩸', text: `${p.name}: glicemia ${v} mg/dL, ${lv.t.toLowerCase()} (meta ${gluRange(p).min}–${gluRange(p).max})` });
+  }
+  const ins = recsOf(p.id, 'insulina')[0];
+  if (ins && ins.ate === 'Não comeu' && ins.date === today()) out.push({ pet: p, level: 'warn', icon: '🩸', text: `${p.name} tomou insulina sem comer hoje. Fique de olho em fraqueza ou tremores` });
+  return out;
+}
+{ const orig = smartAlerts; smartAlerts = function (petId) { const out = orig(petId); for (const p of state.pets) if ((!petId || p.id === petId) && hasGlu(p)) out.push(...gluAlerts(p)); return out; }; }
+{ const origHook = petTabHook; petTabHook = function (id, tab, body) {
+  if (tab === 'glicemia') {
+    const p = petById(id);
+    body.innerHTML = gluTabHTML(p);
+    body.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => openRecordForm({ type: b.dataset.add, petId: id })));
+    $('#gluRange').onclick = () => openGluRange(p);
+    bindItems(body); bindHomeExtras(body);
+    fab(() => openRecordForm({ type: 'glicemia', petId: id }), 'Nova glicemia');
+    return true;
+  }
+  return origHook(id, tab, body);
+}; }
+
+/* ================= Cronômetro de passeio, sono, treino ================= */
+const ACT_KINDS = [['Passeio', '🦮', '#7cc4a4'], ['Sono', '🌙', '#a99be0'], ['Treino', '🎾', '#f0a35e'], ['Brincadeira', '🧶', '#ef8fb6']];
+TYPES.atividade = {
+  label: 'Atividade', plural: 'Atividades', icon: '⏱️',
+  fields: [F.date, { k: 'time', label: 'Começou às', t: 'time', half: true }, { k: 'min', label: 'Duração (minutos)', t: 'number', step: '1', req: true, half: true },
+    { k: 'kind', label: 'O quê', t: 'select', opts: ACT_KINDS.map((k) => k[0]), req: true }, F.notes],
+  title: (r) => `${r.kind || 'Atividade'}: ${fmtMin(r.min)}`,
+};
+TYPE_COLOR.atividade = 'c2';
+if (typeof TYPE_PH !== 'undefined') TYPE_PH.atividade = 'timer';
+function fmtMin(m) { m = Math.round(Number(m) || 0); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` : `${m} min`; }
+const actTimer = () => { try { return JSON.parse(localStorage.getItem('mp-timer') || 'null'); } catch { return null; } };
+const setActTimer = (t) => { if (t) localStorage.setItem('mp-timer', JSON.stringify(t)); else localStorage.removeItem('mp-timer'); updateTimerPill(); };
+const timerSecs = (t) => Math.floor(((t.paused ? t.paused : Date.now()) - t.start - (t.pauseTotal || 0)) / 1000);
+const mmss = (s) => `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+function actDay(id, d, kind) { return recsOf(id, 'atividade').filter((r) => r.date === d && (!kind || r.kind === kind)).reduce((s, r) => s + (Number(r.min) || 0), 0); }
+function actCardHTML(id) {
+  const days = [...Array(7)].map((_, i) => addDays(today(), i - 6));
+  const per = days.map((d) => ACT_KINDS.map(([k]) => actDay(id, d, k)));
+  const tot = per.map((a) => a.reduce((s, x) => s + x, 0)), max = Math.max(...tot, 30);
+  const t = actTimer(), mine = t && t.petId === id;
+  return `<div class="card hh act-card"><b>⏱️ Atividade hoje</b><div class="hh-v">${fmtMin(tot[6])}</div>
+    <div class="small muted">${ACT_KINDS.map(([k, e], i) => per[6][i] ? `${e} ${fmtMin(per[6][i])}` : '').filter(Boolean).join(' · ') || 'Nada cronometrado hoje'}</div>
+    <div class="wbars act">${days.map((d, i) => `<div class="wb" title="${fmtD(d)}: ${fmtMin(tot[i])}"><div class="stack" style="height:${Math.round((tot[i] / max) * 100)}%">${ACT_KINDS.map(([k, e, c], j) => per[i][j] ? `<i style="flex:${per[i][j]};background:${c}"></i>` : '').join('')}</div><span>${'DSTQQSS'[parseD(d).getDay()]}</span></div>`).join('')}</div>
+    <div class="small muted act-leg">${ACT_KINDS.map(([k, e, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join('')}</div>
+    <button class="btn sm primary" data-timer="${id}" style="margin-top:8px">${mine ? '⏱️ Ver cronômetro (' + mmss(timerSecs(t)) + ')' : '⏱️ Iniciar cronômetro'}</button></div>`;
+}
+function openTimer(petId) {
+  let t = actTimer();
+  if (t && petId && t.petId !== petId) { const o = petById(t.petId); if (!confirm(`Já tem um cronômetro rodando${o ? ' para ' + o.name : ''}. Abrir ele?`)) return; }
+  let pid = t ? t.petId : petId || (state.pets.length === 1 ? state.pets[0].id : null), kind = t ? t.kind : 'Passeio', iv = null;
+  const body = `${!t && !petId && state.pets.length > 1 ? `<div class="field"><label>Qual pet?</label><div class="chips" style="flex-wrap:wrap">${state.pets.map((p) => `<label class="chip"><input type="radio" name="tpet" value="${p.id}" hidden>${petIcon(p)} ${esc(p.name)}</label>`).join('')}</div></div>` : pid ? `<p style="margin-top:0"><b>${esc(petById(pid).name)}</b></p>` : ''}
+    <div class="field"><label>O quê</label><div class="chips" style="flex-wrap:wrap">${ACT_KINDS.map(([k, e]) => `<label class="chip ${k === kind ? 'active' : ''}"><input type="radio" name="tkind" value="${k}" ${k === kind ? 'checked' : ''} hidden>${e} ${k}</label>`).join('')}</div></div>
+    <div class="timer-face" id="tFace">00:00</div>
+    <div class="row" style="justify-content:center"><button type="button" class="btn primary" id="tGo"></button><button type="button" class="btn" id="tStop">⏹️ Parar e salvar</button><button type="button" class="btn ghost" id="tDiscard">Descartar</button></div>
+    <p class="small muted" style="text-align:center">Pode fechar esta tela ou o app: o tempo continua contando.</p>`;
+  const paint = () => {
+    t = actTimer();
+    $('#tFace') && ($('#tFace').textContent = t ? mmss(timerSecs(t)) : '00:00');
+    if ($('#tGo')) $('#tGo').textContent = !t ? '▶️ Começar' : t.paused ? '▶️ Continuar' : '⏸️ Pausar';
+    if ($('#tStop')) $('#tStop').hidden = !t; if ($('#tDiscard')) $('#tDiscard').hidden = !t;
+  };
+  openModal({ title: '⏱️ Cronômetro', body, onOpen: () => {
+    document.querySelectorAll('#modalBody input[name="tpet"]').forEach((r) => (r.onchange = () => { pid = r.value; document.querySelectorAll('#modalBody input[name="tpet"]').forEach((o) => o.parentElement.classList.toggle('active', o.checked)); }));
+    document.querySelectorAll('#modalBody input[name="tkind"]').forEach((r) => (r.onchange = () => { kind = r.value; document.querySelectorAll('#modalBody input[name="tkind"]').forEach((o) => o.parentElement.classList.toggle('active', o.checked)); const c = actTimer(); if (c) setActTimer({ ...c, kind }); }));
+    $('#tGo').onclick = () => {
+      const c = actTimer();
+      if (!c) { if (!pid) return toast('Escolha o pet'); setActTimer({ petId: pid, kind, start: Date.now(), date: today(), time: nowHM(), pauseTotal: 0 }); }
+      else if (c.paused) setActTimer({ ...c, pauseTotal: (c.pauseTotal || 0) + (Date.now() - c.paused), paused: null });
+      else setActTimer({ ...c, paused: Date.now() });
+      paint();
+    };
+    $('#tStop').onclick = async () => {
+      const c = actTimer(); if (!c) return;
+      const min = Math.max(1, Math.round(timerSecs(c) / 60));
+      state.records.push({ id: uid(), type: 'atividade', petId: c.petId, created: Date.now(), date: c.date, time: c.time, min, kind: c.kind });
+      setActTimer(null); clearInterval(iv); modal.close(); await save(); toast(`${c.kind}: ${fmtMin(min)} salvo ✓`); render();
+    };
+    $('#tDiscard').onclick = () => { if (!confirm('Descartar este tempo?')) return; setActTimer(null); paint(); };
+    paint(); iv = setInterval(() => (modal.open ? paint() : clearInterval(iv)), 1000);
+  } });
+}
+function updateTimerPill() {
+  let el = $('#timerPill'); const t = actTimer();
+  if (!t) { el && el.remove(); return; }
+  if (!el) { el = document.createElement('button'); el.id = 'timerPill'; el.className = 'timer-pill'; el.onclick = () => openTimer(); document.body.appendChild(el); }
+  const p = petById(t.petId), k = ACT_KINDS.find((x) => x[0] === t.kind) || ACT_KINDS[0];
+  el.textContent = `${k[1]} ${p ? p.name + ' · ' : ''}${mmss(timerSecs(t))}${t.paused ? ' ⏸' : ''}`;
+}
+setInterval(updateTimerPill, 1000); setTimeout(updateTimerPill, 500);
+{ const origHH = homeHealthHTML, origBHH = bindHomeHealth;
+  homeHealthHTML = (id) => origHH(id).replace(/<\/div>\s*$/, actCardHTML(id) + '</div>');
+  bindHomeHealth = (root, id) => { origBHH(root, id); root.querySelectorAll('[data-timer]').forEach((b) => (b.onclick = () => openTimer(b.dataset.timer))); }; }
+{ const origOpen = openRecordForm; openRecordForm = function (rec) { if (rec.type === 'atividade' && !rec.id && actTimer() == null && confirm('Usar o cronômetro? (Cancelar = digitar o tempo)')) return openTimer(rec.petId); return origOpen(rec); }; }

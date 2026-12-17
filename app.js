@@ -459,6 +459,7 @@ function bindNotifNudge() {
   if (later) later.onclick = async () => { state.settings.nudgeUntil = addDays(today(), 7); await save(); $('#notifNudge')?.remove(); };
 }
 
+const typeFits = (k, p) => !/^(glicemia|insulina)$/.test(k) || !p || (typeof hasGlu === 'function' && hasGlu(p));
 function renderHome() {
   setChrome('Meus Pets');
   if (!state.pets.length) { view.innerHTML = petsEmptyHTML(); bindPetsEmpty(); return; }
@@ -636,7 +637,7 @@ function renderPet(id, tab) {
     <div class="quick" style="margin-top:12px"><button class="btn primary" id="goCart">🪪 Carteira de vacinação</button>
     <button class="btn primary" id="goHist">📄 Histórico em PDF</button>
     <button class="btn" id="goVet">🩺 Vou ao vet</button><button class="btn" id="goLost">🆘 Pet perdido</button></div>`;
-  html += `<div class="tabs">${PET_TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`;
+  html += `<div class="tabs">${PET_TABS.filter((t) => !t[2] || t[2](p, t[0] === tab)).map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`;
   html += `<div id="tabBody"></div>`;
   view.innerHTML = html;
   $('#editPet').onclick = () => openPetForm(p);
@@ -739,7 +740,7 @@ function petSummary(p) {
   h += `<h2>Ficha</h2><div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${!p.chip || !p.blood || !p.color ? `<p class="small muted" style="margin:10px 0 0">Complete castração, microchip, pelagem e tipo sanguíneo em <b>Editar</b>.</p>` : ''}</div>`;
 
-  h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
+  h += `<h2>Registrar rápido</h2><div class="row">${Object.entries(TYPES).filter(([k]) => typeFits(k, p)).map(([k, T]) => `<button class="btn sm" data-add="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`;
   return h;
 }
 
@@ -1699,6 +1700,7 @@ function openPetForm(pet) {
     <div class="field-row">${fieldHTML({ k: 'sex', label: 'Sexo', t: 'select', opts: ['Macho', 'Fêmea'] }, p.sex)}
     ${fieldHTML({ k: 'birth', label: 'Nascimento (aprox. se não souber)', t: 'date' }, p.birth)}</div>
     <div class="field-row">${fieldHTML({ k: 'adopted', label: 'Chegou em casa em', t: 'date' }, p.adopted)}<div></div></div>
+    <label class="check" style="margin:0 0 12px"><input type="checkbox" name="diabetic" ${p.diabetic ? 'checked' : ''}> Diabético(a): mostra a aba Glicemia e insulina</label>
     <div class="field-row"><div><label class="check" style="margin-top:28px"><input type="checkbox" name="neutered" ${p.neutered ? 'checked' : ''}> Castrado(a)</label></div>
     ${fieldHTML({ k: 'neuterDate', label: 'Data da castração', t: 'date' }, p.neuterDate)}</div>
     <div class="field-row">${fieldHTML({ k: 'blood', label: 'Tipo sanguíneo', t: 'text', list: BLOOD_TYPES, ph: 'ex: A, B, DEA 1.1 negativo' }, p.blood)}
@@ -1736,6 +1738,7 @@ function openPetForm(pet) {
     onSave: async (fd) => {
       const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
+      data.diabetic = fd.get('diabetic') === 'on';
       const plan = Object.fromEntries(['Op', 'Name', 'Card', 'Holder', 'Start', 'Grace', 'Valid', 'Phone', 'Price', 'Notes'].map((k) => [k.toLowerCase(), (fd.get('plan' + k) || '').trim()]));
       data.plan = Object.values(plan).some(Boolean) ? plan : null;
       data.wUnit = fd.get('wUnit') === 'g' ? 'g' : 'kg';
@@ -1894,7 +1897,7 @@ function autoNext(rec) {
 function quickAdd(petId) {
   openModal({
     title: 'O que você quer registrar?',
-    body: `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TYPES).map(([k, T]) => `<button type="button" class="btn" data-q="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`,
+    body: `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TYPES).filter(([k]) => typeFits(k, petById(petId))).map(([k, T]) => `<button type="button" class="btn" data-q="${k}">${T.icon} ${T.label}</button>`).join('')}</div>`,
     onOpen: () => document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { modal.close(); openRecordForm({ type: b.dataset.q, petId }); })),
   });
 }
@@ -2051,7 +2054,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v48';
+const APP_VER = 'v49';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
