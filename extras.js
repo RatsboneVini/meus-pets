@@ -2354,3 +2354,85 @@ stockPrices = function (it) {
   const best = Object.entries(byShop).sort((a, b) => a[1] - b[1])[0], l = buys[0];
   return { last: { cost: l.cost, qtyBought: l.q, shop: l.shop, date: l.d }, lastUnit: l.unit, best: { shop: best[0], unit: best[1] }, shops: Object.keys(byShop).length };
 };
+
+/* ================= Plano de vacinas sugerido (cães e gatos) ================= */
+// Calendário de referência comum no Brasil (WSAVA/CFMV). Sempre confirmar com o veterinário.
+const VAC_PLAN = {
+  Gato: [
+    { k: 'pol', name: 'V4 ou V5 felina', re: /\bv\s?[345]\b|felina|quíntupla|quadrupla|quádrupla|tríplice felina/i, start: 60, doses: 3, gap: 21, why: 'Protege contra rinotraqueíte, calicivírus, panleucopenia (e clamídia na V5).' },
+    { k: 'raiva', name: 'Antirrábica', re: /r[aá]bic|raiva/i, start: 84, doses: 1, gap: 0, why: 'Obrigatória por lei em muitas cidades.' },
+    { k: 'felv', name: 'FeLV (leucemia felina)', re: /felv|leucemia/i, start: 60, doses: 2, gap: 21, why: 'Indicada para gatos que saem de casa ou convivem com gatos novos. Precisa de teste antes.', opt: true },
+  ],
+  Cachorro: [
+    { k: 'pol', name: 'V8 ou V10', re: /\bv\s?(8|10|11)\b|óctupla|octupla|déctupla|polivalente/i, start: 45, doses: 3, gap: 21, why: 'Protege contra cinomose, parvovirose, hepatite, leptospirose e outras.' },
+    { k: 'raiva', name: 'Antirrábica', re: /r[aá]bic|raiva/i, start: 84, doses: 1, gap: 0, why: 'Obrigatória por lei em muitas cidades.' },
+    { k: 'gripe', name: 'Gripe canina (tosse dos canis)', re: /gripe|tosse|bordetella|kc\b/i, start: 60, doses: 1, gap: 0, why: 'Indicada para cães que vão a creche, hotel, banho e tosa ou parques.', opt: true },
+    { k: 'giardia', name: 'Giárdia', re: /gi[aá]rdia/i, start: 56, doses: 2, gap: 21, why: 'Indicada em locais com muitos cães.', opt: true },
+  ],
+};
+function vacPlan(p) {
+  const plan = VAC_PLAN[p.species]; if (!plan) return null;
+  const t = today(), recs = recsOf(p.id, 'vacina').slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const ageD = p.birth ? diffDays(t, p.birth) : null;
+  return plan.map((v) => {
+    const got = recs.filter((r) => v.re.test(r.name || ''));
+    const last = got[got.length - 1];
+    const sched = state.records.find((r) => r.type === 'evento' && r.petId === p.id && r.vacSug === v.k && r.date >= addDays(t, -30));
+    let st, next, label;
+    const puppy = ageD != null && ageD < 365;
+    if (!got.length) {
+      if (puppy) { next = addDays(p.birth, v.start); if (next < t) next = t; label = `1ª dose${v.doses > 1 ? ` de ${v.doses}` : ''}`; }
+      else { next = t; label = 'Se já tomou, registre com o +. Se não, o vet indica as doses'; }
+      st = v.opt ? 'opt' : puppy ? (next <= t ? 'late' : 'todo') : 'none';
+    } else if (puppy && got.length < v.doses && p.birth && got.every((r) => diffDays(r.date, p.birth) < 200)) {
+      next = addDays(last.date, v.gap); label = `${got.length + 1}ª dose de ${v.doses}`; st = next < t ? 'late' : 'todo';
+    } else {
+      next = last.nextDate || addDays(last.date, 365); label = 'Reforço anual';
+      st = next < t ? 'late' : diffDays(next, t) <= 30 ? 'soon' : 'ok';
+    }
+    return { ...v, got: got.length, last, next, label, st, sched };
+  });
+}
+function vacPlanHTML(p) {
+  const l = vacPlan(p);
+  if (!l) return `<div class="card vp-card"><b>💡 Plano de vacinas sugerido</b><p class="small muted" style="margin:6px 0 0">Para ${esc(spPlural(p.species || 'pet'))}, o calendário de vacinas varia bastante. Pergunte ao veterinário quais são indicadas.</p></div>`;
+  const B = { none: ['warn', 'Sem registro'], ok: ['ok', 'Em dia'], soon: ['warn', 'Reforço em breve'], late: ['bad', 'Atrasada'], todo: ['', 'Sugerida'], opt: ['', 'Opcional'] };
+  const pend = l.filter((v) => !v.sched && v.st !== 'ok' && v.st !== 'opt');
+  return `<div class="card vp-card"><div class="row" style="justify-content:space-between;align-items:center"><b>💡 Plano de vacinas sugerido</b>${p.birth ? '' : '<span class="small muted">sem data de nascimento</span>'}</div>
+    ${l.map((v) => `<div class="vp-row"><div class="vp-main"><div class="vp-n">${esc(v.name)} <span class="badge ${B[v.st][0]}">${B[v.st][1]}</span></div>
+      <div class="small muted">${v.got ? `${v.got} dose(s) registrada(s), última em ${fmtD(v.last.date)} · ` : ''}${esc(v.label)}${v.st === 'none' || (v.opt && !v.got) ? '' : ` · ${v.next <= today() ? 'já pode tomar' : 'em ' + fmtD(v.next)}`}</div>
+      ${v.opt && !v.got ? `<div class="small muted">${esc(v.why)}</div>` : ''}</div>
+      <div>${v.sched ? `<span class="small vp-ok">📅 lembrete ${fmtD(v.sched.date)}</span>` : v.st === 'ok' ? '' : `<button class="btn sm" data-vsug="${v.k}">📅 Lembrar</button>`}</div></div>`).join('')}
+    ${pend.length > 1 ? `<button class="btn sm primary" data-vsugall style="margin-top:8px">📅 Criar todos os lembretes (${pend.length})</button>` : ''}
+    <p class="small muted" style="margin:8px 0 0">Sugestão baseada no calendário mais usado no Brasil. O veterinário pode mudar as datas e as vacinas para ${esc(p.name)}.${p.birth ? '' : ' Com a data de nascimento, o plano de filhote fica certinho.'}</p></div>`;
+}
+async function vacRemind(p, keys) {
+  const l = vacPlan(p).filter((v) => keys.includes(v.k) && !v.sched);
+  for (const v of l) state.records.push({ id: uid(), type: 'evento', petId: p.id, created: Date.now(), vacSug: v.k, name: `Vacina: ${v.name} (${v.label.split(':')[0].toLowerCase()})`, date: v.next < today() ? today() : v.next, notes: 'Lembrete do plano de vacinas sugerido. Confirme com o veterinário.' });
+  await save(); toast(l.length > 1 ? `${l.length} lembretes criados na Agenda ✓` : 'Lembrete criado na Agenda ✓'); render();
+}
+{ const origHook4 = petTabHook; petTabHook = function (id, tab, body) {
+  const done = origHook4(id, tab, body);
+  if (tab === 'vacina' && !done) queueMicrotask(() => {
+    if (body.querySelector('.vp-card')) return;
+    const p = petById(id), box = document.createElement('div'); box.className = 'vp-wrap'; box.innerHTML = vacPlanHTML(p); body.prepend(box);
+    box.querySelectorAll('[data-vsug]').forEach((b) => (b.onclick = () => vacRemind(p, [b.dataset.vsug])));
+    const all = box.querySelector('[data-vsugall]'); if (all) all.onclick = () => vacRemind(p, vacPlan(p).filter((v) => v.st !== 'ok' && v.st !== 'opt').map((v) => v.k));
+  });
+  return done;
+}; }
+
+/* ================= Tamanho da letra ================= */
+const FONT_SIZES = [['1', 'Normal'], ['1.12', 'Grande'], ['1.25', 'Maior']];
+function applyFontSize() { document.documentElement.style.setProperty('--fs', state.settings.fontSize || '1'); }
+{ const origAT = applyTheme; applyTheme = function () { origAT(); applyFontSize(); }; }
+{ const origRC = renderConfig; renderConfig = function () {
+  origRC();
+  const h = [...view.querySelectorAll('h2')].find((x) => x.textContent.trim() === 'Aparência'); if (!h) return;
+  const cur = String(state.settings.fontSize || '1');
+  const box = document.createElement('div'); box.className = 'fs-box';
+  box.innerHTML = `<div class="small muted" style="margin:12px 0 6px">Tamanho da letra</div><div class="chips">${FONT_SIZES.map(([v, l], i) => `<button class="chip ${cur === v ? 'active' : ''}" data-fs="${v}" style="font-size:${[0.9, 1, 1.12][i]}rem">Aa ${l}</button>`).join('')}</div>`;
+  h.nextElementSibling.after(box);
+  box.querySelectorAll('[data-fs]').forEach((b) => (b.onclick = async () => { state.settings.fontSize = b.dataset.fs; applyFontSize(); await save(); renderConfig(); }));
+}; }
+setTimeout(() => { try { applyFontSize(); } catch {} }, 0);

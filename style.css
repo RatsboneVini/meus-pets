@@ -602,3 +602,13 @@ html:not([data-theme="dark"]) .hello { border: 2px solid transparent !important;
 .item[data-stock] > .right > .row { margin-top: 0 !important; margin-left: auto; }
 .item[data-stock] .st-hist, .item[data-stock] [data-fixuse], .item[data-stock] [data-discard] { border: 0; background: none; padding: 2px 0; color: var(--brand); font-size: .82rem; text-align: left; }
 .lot-line .lot { padding-left: 1.4em; }
+html { font-size: calc(16px * var(--fs, 1)); }
+body { font-size: calc(16px * var(--fs, 1)); }
+.vp-wrap { margin-bottom: 12px; }
+.vp-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.vp-row:last-of-type { border-bottom: 0; }
+.vp-main { min-width: 0; flex: 1; }
+.vp-n { font-weight: 700; }
+.vp-ok { color: var(--ok); white-space: nowrap; }
+.topbar h1 { font-size: min(1.3rem, 22px); }
+.tabbar button { font-size: min(.68rem, 12px); }
