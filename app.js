@@ -385,7 +385,8 @@ function render() {
   const [route, ...args] = location.hash.slice(1).split('/');
   document.querySelectorAll('.fab').forEach((f) => f.remove());
   migrateCats();
-  document.body.classList.remove('welcoming');
+  document.body.classList.remove('welcoming', 'auth-mode');
+  if (typeof authGate === 'function' && authGate(route)) { window.scrollTo(0, 0); return; }
   if (needsWelcome() && route !== 'config') { renderWelcome(); window.scrollTo(0, 0); return; }
   if (route === 'pet' && petById(args[0])) renderPet(args[0], args[1] || 'resumo');
   else if (route === 'pets') renderPets();
@@ -1339,6 +1340,7 @@ function renderConfig() {
   setChrome('Ajustes', true);
   const theme = state.settings.theme || 'auto';
   view.innerHTML = `
+  ${typeof contaSectionHTML === 'function' ? contaSectionHTML() : ''}
   ${speciesSettingsHTML()}
   ${driveSectionHTML()}
   <h2>🔒 Seus dados são seus</h2>
@@ -1368,6 +1370,7 @@ function renderConfig() {
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
   <p class="muted small" style="margin-top:24px">${APP_NAME} · versão ${APP_VER} · funciona offline</p>`;
+  if (typeof bindContaSection === 'function') bindContaSection();
   bindDriveSection(); bindSpeciesSettings(); if (typeof bindDiarySettings === 'function') bindDiarySettings();
   $('#talk').onclick = openFeedback;
   $('#exp').onclick = exportBackup;
@@ -2196,7 +2199,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v65';
+const APP_VER = 'v66';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
