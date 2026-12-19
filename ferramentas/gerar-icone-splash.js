@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const raiz = path.join(__dirname, '..');
 const nome = process.argv[2] || (fs.readFileSync(path.join(raiz, 'index.html'), 'utf8').match(/APP_NAME = '([^']+)'/) || [])[1] || 'Meus Pets';
-const FUNDO = '#fff7fa';   // igual a "background_color" no manifest.webmanifest
+const FUNDO = '#ffffff';   // igual a "background_color" no manifest.webmanifest
 const COR = '#d9659a';     // rosa do nome (mesmo da tela de abertura)
 const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(raiz, 'icon-512.png')).toString('base64');
 
