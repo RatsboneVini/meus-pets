@@ -505,7 +505,7 @@ function openHomeCustom() {
     onSave: async (fd) => { state.settings.home = { tiles: fd.getAll('tile'), next: fd.get('next') === '1', meds: fd.get('meds') === '1' }; await save(); toast('Início salvo ✓'); render(); } });
 }
 function renderHome() {
-  setChrome('Meus Pets');
+  setChrome(APP_NAME);
   if (!state.pets.length) { view.innerHTML = petsEmptyHTML(); bindPetsEmpty(); return; }
   const rem = reminders();
   const late = rem.filter((x) => x.when < today());
@@ -610,7 +610,7 @@ async function saveSpecies({ sp, others }) {
 }
 const needsWelcome = () => !state.pets.length && !state.settings.species && !state.settings.welcomeSkipped;
 function renderWelcome() {
-  setChrome('Meus Pets');
+  setChrome(APP_NAME);
   document.body.classList.add('welcoming');
   view.innerHTML = `<div class="welcome"><div class="w-logo"><img src="icon-192.png" alt=""></div>
     <h1>Quais pets você tem?</h1><p class="muted">Marque todos. Assim o app mostra só o que serve para eles.</p>
@@ -1367,7 +1367,7 @@ function renderConfig() {
     <div class="row"><button class="btn primary" id="talk">✉️ Enviar mensagem</button></div></div>
   <h2>Zona de perigo</h2>
   <button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button>
-  <p class="muted small" style="margin-top:24px">Meus Pets · versão ${APP_VER} · funciona offline</p>`;
+  <p class="muted small" style="margin-top:24px">${APP_NAME} · versão ${APP_VER} · funciona offline</p>`;
   bindDriveSection(); bindSpeciesSettings(); if (typeof bindDiarySettings === 'function') bindDiarySettings();
   $('#talk').onclick = openFeedback;
   $('#exp').onclick = exportBackup;
@@ -1718,6 +1718,7 @@ function applyTheme() {
   const t = state.settings.theme || 'auto';
   const dark = t === 'dark' || (t === 'auto' && darkMQ?.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  try { localStorage.setItem('mp-theme', t); } catch (e) {}
   const mc = document.querySelector('meta[name="theme-color"]'); if (mc) mc.content = dark ? '#221c28' : '#ffffff';
 }
 darkMQ?.addEventListener?.('change', () => { if ((state.settings.theme || 'auto') === 'auto') applyTheme(); });
@@ -2195,7 +2196,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v64';
+const APP_VER = 'v65';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

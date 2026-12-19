@@ -16,11 +16,38 @@
 <!-- fonte carrega sem travar a abertura (com internet ruim o app abre com a fonte do celular e troca depois) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
+<script>
+/* NOME DO APP: troque só aqui (e em manifest.webmanifest: "name" e "short_name") */
+window.APP_NAME = 'Meus Pets';
+document.title = APP_NAME;
+/* aplica o tema salvo antes de desenhar, para a tela de abertura já vir clara ou escura */
+(function () {
+  var t = 'auto'; try { t = localStorage.getItem('mp-theme') || 'auto'; } catch (e) {}
+  var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  if (dark) document.querySelector('meta[name="theme-color"]').content = '#221c28';
+})();
+</script>
 </head>
 <body>
+<!-- Tela de abertura: some sozinha (só CSS, não depende do app carregar). Tocar nela pula. -->
+<div id="splash" aria-hidden="true">
+  <img src="icon-512.png" alt="" width="148" height="148">
+  <div class="splash-name" id="splashName">Meus Pets</div>
+</div>
+<script>
+document.getElementById('splashName').textContent = APP_NAME;
+document.querySelector('meta[name="apple-mobile-web-app-title"]').content = APP_NAME;
+(function () {
+  var sp = document.getElementById('splash');
+  var bye = function () { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 500); };
+  sp.addEventListener('pointerdown', bye, { once: true });
+  sp.addEventListener('animationend', function (e) { if (e.animationName === 'splashOut') sp.remove(); });
+})();
+</script>
 <header class="topbar">
   <button class="icon-btn" id="backBtn" aria-label="Voltar" hidden>←</button>
-  <h1 id="title">Meus Pets</h1>
+  <h1 id="title"></h1>
   <button class="icon-btn emerg" id="emergBtn" aria-label="Emergência" title="Emergência"><svg class="phi" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,129v39H48V128a80,80,0,0,1,80.61-80C172.72,48.33,208,84.89,208,129Z" opacity="0.2"/><path d="M120,16V8a8,8,0,0,1,16,0v8a8,8,0,0,1-16,0Zm80,32a8,8,0,0,0,5.66-2.34l8-8a8,8,0,0,0-11.32-11.32l-8,8A8,8,0,0,0,200,48ZM50.34,45.66A8,8,0,0,0,61.66,34.34l-8-8A8,8,0,0,0,42.34,37.66Zm87,26.45a8,8,0,1,0-2.64,15.78C153.67,91.08,168,108.32,168,128a8,8,0,0,0,16,0C184,100.6,163.93,76.57,137.32,72.11ZM232,176v24a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V176a16,16,0,0,1,16-16V128a88,88,0,0,1,88-88h.68c48.15.36,87.33,40.29,87.33,89v31A16,16,0,0,1,232,176ZM56,160H200V129c0-40-32.05-72.71-71.45-73H128a72,72,0,0,0-72,72Zm160,40V176H40v24H216Z"/></svg></button>
   <button class="icon-btn" id="searchBtn" aria-label="Buscar" title="Buscar"><svg class="phi" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M192,112a80,80,0,1,1-80-80A80,80,0,0,1,192,112Z" opacity="0.2"/><path d="M229.66,218.34,179.6,168.28a88.21,88.21,0,1,0-11.32,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg></button>
   <button class="icon-btn" id="menuBtn" aria-label="Ajustes" title="Ajustes"><svg class="phi" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M240,96v64a16,16,0,0,1-16,16H32a16,16,0,0,1-16-16V96A16,16,0,0,1,32,80H224A16,16,0,0,1,240,96Z" opacity="0.2"/><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"/></svg></button>
