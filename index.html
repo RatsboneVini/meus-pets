@@ -30,20 +30,8 @@ document.title = APP_NAME;
 </script>
 </head>
 <body>
-<!-- Tela de abertura: some sozinha (só CSS, não depende do app carregar). Tocar nela pula. -->
-<div id="splash" aria-hidden="true">
-  <img src="icon-512.png" alt="" width="148" height="148">
-  <div class="splash-name" id="splashName">Meus Pets</div>
-</div>
 <script>
-document.getElementById('splashName').textContent = APP_NAME;
 document.querySelector('meta[name="apple-mobile-web-app-title"]').content = APP_NAME;
-(function () {
-  var sp = document.getElementById('splash');
-  var bye = function () { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 500); };
-  sp.addEventListener('pointerdown', bye, { once: true });
-  sp.addEventListener('animationend', function (e) { if (e.animationName === 'splashOut') sp.remove(); });
-})();
 </script>
 <header class="topbar">
   <button class="icon-btn" id="backBtn" aria-label="Voltar" hidden>←</button>
