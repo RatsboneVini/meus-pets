@@ -658,25 +658,6 @@ html:not([data-theme="dark"]) .tabs button.active { border-color: var(--brand-in
 :root[data-theme="dark"] .tab-lock { background: rgba(34,29,40,.97); }
 :root[data-theme="dark"] table.ct .late { color: #ff8fa3; }
 
-/* ---------------- Tela de abertura ---------------- */
-/* Igual à tela que o Android mostra ao abrir o app instalado (icon-splash-512.png no centro, sobre o
-   background_color do manifest): mesma proporção de logo e nome, para as duas parecerem uma só.
-   Fica sempre clara, porque a do sistema não segue o modo escuro. */
-#splash {
-  position: fixed; inset: 0; z-index: 100;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  background: #fff7fa;
-  animation: splashOut .45s ease 2.6s forwards;
-}
-#splash img { width: 186px; height: 186px; border-radius: 50%; }
-.splash-name {
-  font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
-  font-weight: 800; font-size: 38px; line-height: 1; letter-spacing: .3px; color: #d9659a;
-}
-#splash.out { animation: splashOut .3s ease forwards; }
-@keyframes splashOut { to { opacity: 0; visibility: hidden; pointer-events: none; } }
-@media (prefers-reduced-motion: reduce) { #splash { animation-duration: .2s; } }
-@media print { #splash { display: none; } }
 
 /* ---------------- Conta: Entrar / Criar conta / Esqueci a senha (v66) ---------------- */
 body.auth-mode .topbar, body.auth-mode .tabbar { display: none !important; }
