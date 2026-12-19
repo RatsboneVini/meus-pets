@@ -18,6 +18,11 @@
 /* Exigir login para abrir o app. Deixe false até o serviço de contas estar ligado,
    senão ninguém consegue entrar e os dados ficam inacessíveis. */
 const AUTH_OBRIGATORIO = false;
+/* Mostrar a tela de Entrar logo depois da tela de abertura para quem não entrou.
+   Enquanto AUTH_OBRIGATORIO = false, ela tem o botão "Continuar sem conta" (vale até fechar o app).
+   PARA EXIGIR LOGIN: quando o Firebase/Supabase estiver ligado em AUTH_BACKEND, mude AUTH_OBRIGATORIO para true;
+   o botão "Continuar sem conta" some sozinho. */
+const AUTH_ENTRAR_NA_ABERTURA = true;
 const AUTH_SENHA_MIN = 8;
 
 const AUTH_MSG = {
@@ -98,8 +103,15 @@ function authForca(s) {
 /* -------- Telas -------- */
 const AUTH_ROTAS = { entrar: () => authTelaEntrar(), 'criar-conta': () => authTelaCriar(), 'esqueci-senha': () => authTelaEsqueci() };
 /* Chamada no começo do render(): devolve true se desenhou uma tela de conta */
+let authAbertura = true; // primeira tela desde que o app abriu
+let authDestino = 'config'; // para onde ir depois de entrar ou de "Continuar sem conta"
+const authPulou = () => { try { return sessionStorage.getItem('mp-sem-conta') === '1'; } catch (e) { return false; } };
 function authGate(route) {
-  if (AUTH_ROTAS[route]) { AUTH_ROTAS[route](); return true; }
+  const abrindo = authAbertura; authAbertura = false;
+  if (AUTH_ROTAS[route]) { if (abrindo) authDestino = 'home'; AUTH_ROTAS[route](); return true; }
+  if (abrindo && AUTH_ENTRAR_NA_ABERTURA && !AUTH_OBRIGATORIO && !Auth.usuarioAtual() && !authPulou()) {
+    authDestino = location.hash.slice(1) || 'home'; authTelaEntrar(); return true;
+  }
   if (AUTH_OBRIGATORIO && !Auth.usuarioAtual()) { authTelaEntrar(); return true; }
   return false;
 }
@@ -128,9 +140,10 @@ function authMoldura(titulo, sub, corpo, rodape = '') {
       ${corpo}
     </div>
     ${rodape}
-    ${AUTH_OBRIGATORIO ? '' : `<button type="button" class="auth-link auth-voltar" id="auVoltar">← Voltar ao app</button>`}
+    ${AUTH_OBRIGATORIO ? '' : `<button type="button" class="btn auth-semconta" id="auVoltar">Continuar sem conta</button>
+      ${Auth.provisorio ? '<p class="auth-dica auth-centro">Enquanto as contas não estão ligadas, você usa o app normalmente, com os dados neste aparelho.</p>' : ''}`}
   </div>`;
-  const v = $('#auVoltar'); if (v) v.onclick = () => go('config');
+  const v = $('#auVoltar'); if (v) v.onclick = () => { try { sessionStorage.setItem('mp-sem-conta', '1'); } catch (e) {} authIr(authDestino); };
   view.querySelectorAll('[data-olho]').forEach((b) => (b.onclick = () => {
     const i = document.getElementById(b.dataset.olho); const mostrar = i.type === 'password';
     i.type = mostrar ? 'text' : 'password'; b.textContent = mostrar ? 'Ocultar' : 'Mostrar';
@@ -163,7 +176,8 @@ function authForm(form, { ler, enviar, rotulo, rotuloCarregando }) {
     catch (e) { authErroGeral(form, e instanceof AuthErro ? e.message : AUTH_MSG.erro); btn.disabled = false; btn.textContent = rotulo; }
   };
 }
-const authAposEntrar = (u) => { toast(u.nome ? `Oi, ${u.nome.split(' ')[0]}! 🐾` : 'Você entrou 🐾'); go(AUTH_OBRIGATORIO ? 'home' : 'config'); };
+const authIr = (h) => { if ((location.hash.slice(1) || 'home') === h) render(); else go(h); };
+const authAposEntrar = (u) => { toast(u.nome ? `Oi, ${u.nome.split(' ')[0]}! 🐾` : 'Você entrou 🐾'); authIr(AUTH_OBRIGATORIO ? 'home' : authDestino); };
 
 function authTelaEntrar() {
   const u = Auth.usuarioAtual();
@@ -256,8 +270,8 @@ function contaSectionHTML() {
       <div class="row"><button class="btn danger-soft" id="contaSair">Sair da conta</button></div></div>`;
 }
 function bindContaSection() {
-  const e = $('#contaEntrar'); if (e) e.onclick = () => go('entrar');
-  const c = $('#contaCriar'); if (c) c.onclick = () => go('criar-conta');
+  const e = $('#contaEntrar'); if (e) e.onclick = () => { authDestino = 'config'; go('entrar'); };
+  const c = $('#contaCriar'); if (c) c.onclick = () => { authDestino = 'config'; go('criar-conta'); };
   const s = $('#contaSair'); if (s) s.onclick = async () => {
     if (!(await appConfirm('Seus pets e registros continuam guardados neste aparelho.', { title: 'Sair da conta?', ok: 'Sair' }))) return;
     await Auth.sair(); toast('Você saiu da conta');

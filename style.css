@@ -659,30 +659,23 @@ html:not([data-theme="dark"]) .tabs button.active { border-color: var(--brand-in
 :root[data-theme="dark"] table.ct .late { color: #ff8fa3; }
 
 /* ---------------- Tela de abertura ---------------- */
+/* Igual à tela que o Android mostra ao abrir o app instalado (icon-splash-512.png no centro, sobre o
+   background_color do manifest): mesma proporção de logo e nome, para as duas parecerem uma só.
+   Fica sempre clara, porque a do sistema não segue o modo escuro. */
 #splash {
   position: fixed; inset: 0; z-index: 100;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: #fff7fa;
   animation: splashOut .45s ease 2.6s forwards;
 }
-#splash img {
-  width: 148px; height: 148px; border-radius: 50%;
-  animation: splashPop .6s cubic-bezier(.2,.9,.3,1.3) both;
-}
-:root[data-theme="dark"] #splash img { box-shadow: 0 0 0 6px rgba(255,156,198,.18), 0 10px 30px rgba(0,0,0,.35); }
+#splash img { width: 186px; height: 186px; border-radius: 50%; }
 .splash-name {
   font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
-  font-weight: 800; font-size: 30px; letter-spacing: .3px; color: var(--brand);
-  animation: splashUp .6s ease .15s both;
+  font-weight: 800; font-size: 38px; line-height: 1; letter-spacing: .3px; color: #d9659a;
 }
 #splash.out { animation: splashOut .3s ease forwards; }
-@keyframes splashPop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
-@keyframes splashUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes splashOut { to { opacity: 0; visibility: hidden; pointer-events: none; } }
-@media (prefers-reduced-motion: reduce) {
-  #splash img, .splash-name { animation: none; }
-  #splash { animation-duration: .2s; }
-}
+@media (prefers-reduced-motion: reduce) { #splash { animation-duration: .2s; } }
 @media print { #splash { display: none; } }
 
 /* ---------------- Conta: Entrar / Criar conta / Esqueci a senha (v66) ---------------- */
@@ -732,3 +725,7 @@ html:not([data-theme="dark"]) .auth-enviar.btn.primary { background: var(--btn) 
 .conta-ini { width: 44px; height: 44px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.2rem; flex-shrink: 0; }
 :root[data-theme="dark"] .auth-ok > .phi { color: var(--brand); }
 :root[data-theme="dark"] .auth-forca[data-n="3"] i { background: #7fd3a8; }
+
+/* v67: "Continuar sem conta" na tela de Entrar */
+.auth-semconta { align-self: stretch; margin-top: 14px; min-height: 48px; font-weight: 800; }
+.auth-centro { text-align: center; margin: 8px 12px 0; }
