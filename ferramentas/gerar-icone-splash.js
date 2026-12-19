@@ -21,7 +21,7 @@ const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(raiz, 'icon-51
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@800&display=block">
     <style>html,body{margin:0;width:512px;height:512px;background:${FUNDO};overflow:hidden}
     .w{width:512px;height:512px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
-    img{width:330px;height:330px;border-radius:50%}
+    img{width:330px;height:330px}
     .n{font-family:Nunito,ui-rounded,system-ui,sans-serif;font-weight:800;color:${COR};font-size:68px;line-height:1;white-space:nowrap;letter-spacing:.5px}</style></head>
     <body><div class="w"><img src="${logo}"><div class="n" id="n"></div></div></body></html>`);
   await p.evaluate((t) => { document.getElementById('n').textContent = t; }, nome);
