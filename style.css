@@ -184,7 +184,7 @@ dialog h2 { margin: 0 0 12px; }
 .pet-card:hover { transform: translateY(-2px); transition: transform .15s; }
 .empty .big { animation: bob 2.4s ease-in-out infinite; display: inline-block; }
 @keyframes bob { 50% { transform: translateY(-6px) rotate(-4deg); } }
-.topbar h1::before { content: ""; display: inline-block; width: 1.6em; height: 1.6em; margin-right: .4em; vertical-align: -0.45em; border-radius: 22%; background: url("logo-96.png") center / cover no-repeat; }
+.topbar h1::before { content: ""; display: inline-block; width: 1.6em; height: 1.6em; margin-right: .4em; vertical-align: -0.45em; border-radius: 22%; background: url("logo-topo.png") center / cover no-repeat; }
 .pet-card .avatar, .pet-head .avatar { background: var(--card) !important; }
 .pet-head .avatar { box-shadow: 0 0 0 4px var(--p1); }
 
