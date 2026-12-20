@@ -1848,7 +1848,7 @@ function openPetForm(pet) {
     ${fieldHTML({ k: 'planGrace', label: 'Fim da carência', t: 'date' }, (p.plan || {}).grace)}</div>
     <div class="field-row">${fieldHTML({ k: 'planValid', label: 'Validade / renovação', t: 'date' }, (p.plan || {}).valid)}
     ${fieldHTML({ k: 'planPhone', label: 'Tel. da operadora', t: 'tel' }, (p.plan || {}).phone)}</div>
-    <div class="field-row">${fieldHTML({ k: 'planPrice', label: 'Mensalidade (R$)', t: 'text', ph: 'opcional' }, (p.plan || {}).price)}<div></div></div>
+    <div class="field-row">${fieldHTML({ k: 'planPrice', label: 'Mensalidade (R$)', t: 'text', ph: 'entra nos gastos todo mês' }, (p.plan || {}).price)}<div></div></div>
     ${fieldHTML({ k: 'planNotes', label: 'Cobertura / observações', t: 'text', ph: 'ex: cirurgia só após 180 dias' }, (p.plan || {}).notes)}
     </details>
     <div class="field-row">${fieldHTML({ k: 'vet', label: 'Veterinário', t: 'text' }, p.vet)}
@@ -1872,6 +1872,8 @@ function openPetForm(pet) {
       data.diabetic = fd.get('diabetic') === 'on';
       const plan = Object.fromEntries(['Op', 'Name', 'Card', 'Holder', 'Start', 'Grace', 'Valid', 'Phone', 'Price', 'Notes'].map((k) => [k.toLowerCase(), (fd.get('plan' + k) || '').trim()]));
       data.plan = Object.values(plan).some(Boolean) ? plan : null;
+      const oldPlan = pet && pet.plan ? { ...pet.plan } : null;
+      if (data.plan && oldPlan && oldPlan.fixedId) data.plan.fixedId = oldPlan.fixedId;
       data.wUnit = fd.get('wUnit') === 'g' ? 'g' : 'kg';
       if (data.idealWeight) {
         const iw = Number(data.idealWeight.replace(/\s*k?g$/i, '').replace(',', '.'));
@@ -1886,6 +1888,7 @@ function openPetForm(pet) {
       data.photo = photo;
       if (pet) Object.assign(pet, data, { edited: Date.now() });
       else { data.id = uid(); data.created = Date.now(); state.pets.push(data); }
+      if (typeof syncPlanExpense === 'function') syncPlanExpense(pet || data, oldPlan);
       await save(); toast('Pet salvo ✓'); pet ? render() : go('pet/' + data.id);
     },
     onDelete: pet ? async () => {

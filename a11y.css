@@ -1,0 +1,93 @@
+/* ================= Acessibilidade (ver a11y.js) ================= */
+
+/* letra: segue o tamanho escolhido no app × o tamanho de fonte do celular/navegador */
+html { font-size: calc(100% * var(--fs, 1) * var(--fs-sys, 1)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { font-size: 1rem; }
+
+/* texto só para leitor de tela */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* "Pular para o conteúdo": só aparece quando chega nele pelo teclado */
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 100; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-weight: 800; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+
+/* foco sempre visível quando se usa teclado ou leitor de tela */
+:focus-visible, dialog.app-confirm .btn:focus-visible, #modalBody :focus-visible { outline: 3px solid var(--ink) !important; outline-offset: 2px; box-shadow: 0 0 0 5px var(--bg); }
+#title:focus, #title:focus-visible, #view:focus, #view:focus-visible, #view h1:focus, #view h2:focus { outline: none !important; box-shadow: none !important; }
+
+/* botões do topo com área de toque de 44 px */
+.topbar .icon-btn { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+
+/* textos pequenos de resumo com contraste suficiente (era 4,2:1) */
+.stat .l { opacity: .88; }
+
+/* dia com item atrasado no calendário: além da linha vermelha, um "!" (não depender só de cor) */
+.cday { position: relative; }
+.cday.late::after { content: '!'; position: absolute; top: 1px; right: 3px; font-size: .7rem; font-weight: 900; color: var(--bad); line-height: 1; }
+
+/* interruptores da seção Acessibilidade */
+.a11y-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; min-height: 48px; }
+.a11y-row:first-of-type { border-top: 0; }
+.a11y-tx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.a11y-row input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 30px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; border: 2px solid var(--muted); transition: background .15s; }
+.a11y-row input[type="checkbox"]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.a11y-row input[type="checkbox"]:checked { background: var(--brand); border-color: var(--brand); }
+.a11y-row input[type="checkbox"]:checked::after { left: 24px; }
+
+/* ---------- Menos animação: pelo celular ou pela opção do app ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+
+/* ---------- Botões maiores ---------- */
+html[data-big] .btn, html[data-big] .chip, html[data-big] .dchip, html[data-big] .tabs button, html[data-big] .icon-btn { min-height: 48px; }
+html[data-big] .btn.sm { padding: 10px 16px; font-size: .95rem; }
+html[data-big] .chip, html[data-big] .dchip { padding: 10px 16px; font-size: 1rem; }
+html[data-big] .tabbar button { padding: 10px 0 12px; font-size: .78rem; }
+html[data-big] .sec-link { display: inline-block; padding: 12px 4px; }
+html[data-big] .thumb .x { width: 32px; height: 32px; font-size: 20px; }
+html[data-big] .item { min-height: 56px; }
+html[data-big] input[type="checkbox"]:not([role="switch"]), html[data-big] input[type="radio"] { width: 26px; height: 26px; }
+
+/* ---------- Alto contraste (claro) ---------- */
+html[data-contrast] {
+  --ink: #1b1320; --muted: #3a3040; --line: #7a6a82; --brand: #a3215f; --brand-soft: #ffd3e6;
+  --btn: #a3215f; --btn-ink: #ffffff; --warn: #6b3d00; --bad: #8a1230; --ok: #1f6044;
+  --b2: #3f6f9c; --b3: #2f7552; --b5: #8a6a00;
+}
+html[data-contrast] .card, html[data-contrast] .item, html[data-contrast] .stat, html[data-contrast] .chip, html[data-contrast] .btn, html[data-contrast] input, html[data-contrast] select, html[data-contrast] textarea, html[data-contrast] .pet-card, html[data-contrast] .sc { border: 1.5px solid var(--line) !important; }
+html[data-contrast]:not([data-theme="dark"]) .btn.primary, html[data-contrast]:not([data-theme="dark"]) .chip.active { background: var(--btn) !important; border-color: var(--btn) !important; color: var(--btn-ink) !important; }
+html[data-contrast] .tabbar button { color: var(--ink); }
+html[data-contrast] .tabbar button.active { color: var(--brand); text-decoration: underline; text-underline-offset: 4px; }
+html[data-contrast] .tabs button.active { border-bottom-width: 4px; }
+html[data-contrast] .small, html[data-contrast] .muted, html[data-contrast] .s, html[data-contrast] .stat .l { opacity: 1 !important; }
+html[data-contrast] a { text-decoration: underline; }
+html[data-contrast] .chart .lbl { fill: var(--ink); }
+html[data-contrast] .chart .axis { stroke: var(--line); }
+html[data-contrast] :focus-visible { outline-width: 4px !important; }
+
+/* ---------- Alto contraste (escuro) ---------- */
+html[data-contrast][data-theme="dark"] {
+  --bg: #000000; --card: #121014; --ink: #ffffff; --muted: #e6dcea; --line: #b8a8c0;
+  --brand: #ffb6d9; --brand-soft: #4a1d36; --btn: #ffb6d9; --btn-ink: #1a0010;
+  --warn: #ffe08a; --bad: #ffadbd; --ok: #9be8c3;
+  --p1: #3a1d2c; --p2: #14283a; --p3: #12301f; --p4: #2a2140; --p5: #332d10; --p6: #3a2416;
+}
+html[data-contrast][data-theme="dark"] .btn.primary, html[data-contrast][data-theme="dark"] .chip.active { background: var(--btn) !important; border-color: var(--btn) !important; color: var(--btn-ink) !important; }
+
+/* links das telas de conta: rosa mais escuro no fundo claro (era 3,3:1) */
+html:not([data-theme="dark"]) .auth-link, html:not([data-theme="dark"]) .auth-olho { color: #b03a74; }
+
+/* letra muito grande: nada sai para fora da tela */
+.fs-box .chips { flex-wrap: wrap; }
+.sp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sp-card { min-width: 0; overflow-wrap: anywhere; }
+
+/* letra Enorme ou Máxima: ficha do pet em duas linhas e botões que quebram linha sem virar círculo */
+html[data-fsbig] .pet-head { flex-wrap: wrap; }
+html[data-fsbig] .pet-head .info { flex: 1 1 100%; order: 3; overflow-wrap: normal; word-break: normal; }
+html[data-fsbig] .pet-head .info h2 { font-size: 1.3rem; overflow-wrap: anywhere; }
+html[data-fsbig] .pet-head > .btn { margin-left: auto; }
+html[data-fsbig] .btn, html[data-fsbig] .chip { border-radius: 18px; }
+html[data-fsbig] .quick .btn { white-space: normal; }
