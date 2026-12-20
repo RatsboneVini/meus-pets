@@ -25,5 +25,20 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Voz Pet",
+      "short_name": "Voz Pet",
+      "description": "Registrar por voz",
+      "url": "./?voz=1",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
