@@ -1893,3 +1893,15 @@ Object.assign(window.I18N_DICT['am'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "ለምሳሌ: ሚሚ፣ ቡቺ። በድምፅ ለመመዝገብ ይረዳል",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "ለጊዜው የድምፅ መዝገብ በፖርቱጋልኛ፣ እንግሊዝኛ እና ስፓኒሽ ዓረፍተ ነገሮችን ይረዳል። በሌሎች ቋንቋዎች ዓረፍተ ነገሩ እንደ ማስታወሻ ይቀመጣል"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['am'], {
+"Registro por voz": "የድምፅ መዝገብ",
+"Escuta ligada": "ማዳመጥ በርቷል",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "መተግበሪያው ክፍት ሆኖ ማያ ገጹ በርቶ እያለ “{0}” ይበሉ፣ የድምፅ መዝገቡ በራሱ ይከፈታል",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "ሁሉንም በአንድ ጊዜ መናገር ይችላሉ: “{0}”፣ የሆነውን እና “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "መተግበሪያው ክፍት እስካለ ድረስ ማይክሮፎኑ በርቶ ይቆያል: ብዙ ባትሪ ይጠቀማል እና አሳሹ የማይክሮፎን ምልክት ያሳያል። መተግበሪያው ሲዘጋ ወይም ማያ ገጹ ሲቆለፍ አያዳምጥም",
+"Escutando: diga “{0}”": "እያዳመጥኩ ነው: “{0}” ይበሉ",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "አቋራጭ: በመነሻ ገጹ ላይ የመተግበሪያውን አዶ ተጭነው ይያዙ እና “Voz Pet” ይምረጡ",
+"Escuta desligada": "ማዳመጥ ጠፍቷል"
+});

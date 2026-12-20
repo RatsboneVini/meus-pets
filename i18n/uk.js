@@ -1891,3 +1891,15 @@ Object.assign(window.I18N_DICT['uk'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "напр.: Мімі, Мурчик. Допомагає голосовому запису",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Поки що голосовий запис розуміє фрази португальською, англійською та іспанською. Іншими мовами фраза зберігається як нотатка"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['uk'], {
+"Registro por voz": "Голосовий запис",
+"Escuta ligada": "Слухати завжди",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Коли застосунок відкритий і екран увімкнений, скажіть «{0}», і голосовий запис відкриється сам",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Можна сказати все одразу: «{0}», що сталося і «{1}»",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Мікрофон увімкнений, поки застосунок відкритий: це витрачає більше заряду, і браузер показує значок мікрофона. Коли застосунок закритий або екран заблокований, він не слухає",
+"Escutando: diga “{0}”": "Слухаю: скажіть «{0}»",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Ярлик: натисніть і утримуйте значок застосунку на головному екрані та виберіть «Voz Pet»",
+"Escuta desligada": "Прослуховування вимкнено"
+});

@@ -1892,3 +1892,15 @@ Object.assign(window.I18N_DICT['ko'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "예: 미미, 콩이. 음성 기록에 도움이 돼요",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "지금은 음성 기록이 포르투갈어, 영어, 스페인어 문장을 이해해요. 다른 언어에서는 문장이 메모로 남아요"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['ko'], {
+"Registro por voz": "음성 기록",
+"Escuta ligada": "항상 듣기",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "앱이 열려 있고 화면이 켜져 있을 때 “{0}”라고 말하면 음성 기록이 저절로 열려요",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "한 번에 다 말해도 돼요: “{0}”, 있었던 일, 그리고 “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "앱이 열려 있는 동안 마이크가 켜져 있어요: 배터리를 더 쓰고 브라우저에 마이크 표시가 나타나요. 앱을 닫거나 화면이 잠기면 듣지 않아요",
+"Escutando: diga “{0}”": "듣는 중: “{0}”라고 말하세요",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "바로가기: 홈 화면에서 앱 아이콘을 길게 누르고 “Voz Pet”을 고르세요",
+"Escuta desligada": "듣기를 껐어요"
+});

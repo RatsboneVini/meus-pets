@@ -2144,3 +2144,15 @@ Object.assign(window.I18N_DICT['en'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "e.g.: Mimi, Bubba. Helps voice logging",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "For now, voice logging understands sentences in Portuguese, English and Spanish. In other languages, the sentence is kept as a note"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['en'], {
+"Registro por voz": "Voice logging",
+"Escuta ligada": "Always listening",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "With the app open and the screen on, say “{0}” and voice logging opens by itself",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "You can say it all at once: “{0}”, what happened and “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "The microphone stays on while the app is open: it uses more battery and the browser shows the microphone indicator. With the app closed or the screen locked, it doesn't listen",
+"Escutando: diga “{0}”": "Listening: say “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Shortcut: press and hold the app icon on the home screen and choose “Voz Pet”",
+"Escuta desligada": "Listening turned off"
+});

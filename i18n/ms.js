@@ -1884,3 +1884,15 @@ Object.assign(window.I18N_DICT['ms'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "cth.: Mimi, Comel. Membantu rekod suara",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Buat masa ini, rekod suara memahami ayat dalam bahasa Portugis, Inggeris dan Sepanyol. Dalam bahasa lain, ayat disimpan sebagai nota"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['ms'], {
+"Registro por voz": "Rekod suara",
+"Escuta ligada": "Sentiasa mendengar",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Apabila aplikasi dibuka dan skrin menyala, sebut “{0}” dan rekod suara dibuka sendiri",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Anda boleh sebut semuanya sekali gus: “{0}”, apa yang berlaku dan “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Mikrofon kekal hidup selagi aplikasi dibuka: lebih banyak guna bateri dan pelayar menunjukkan tanda mikrofon. Apabila aplikasi ditutup atau skrin dikunci, ia tidak mendengar",
+"Escutando: diga “{0}”": "Sedang mendengar: sebut “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Pintasan: tekan lama ikon aplikasi di skrin utama dan pilih “Voz Pet”",
+"Escuta desligada": "Mendengar dimatikan"
+});

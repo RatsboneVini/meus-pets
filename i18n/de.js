@@ -1881,3 +1881,15 @@ Object.assign(window.I18N_DICT['de'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "z. B.: Mimi, Bello. Hilft beim Eintragen per Sprache",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Zurzeit versteht die Spracheingabe Portugiesisch, Englisch und Spanisch. In anderen Sprachen wird der Satz als Notiz gespeichert"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['de'], {
+"Registro por voz": "Spracheingabe",
+"Escuta ligada": "Zuhören an",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Bei geöffneter App und eingeschaltetem Bildschirm sag „{0}“ und die Spracheingabe öffnet sich von selbst",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Du kannst alles auf einmal sagen: „{0}“, was passiert ist und „{1}“",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Das Mikrofon bleibt an, solange die App offen ist: Das braucht mehr Akku und der Browser zeigt die Mikrofonanzeige. Bei geschlossener App oder gesperrtem Bildschirm hört es nicht zu",
+"Escutando: diga “{0}”": "Höre zu: sag „{0}“",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Kurzbefehl: Halte das App-Symbol auf dem Startbildschirm gedrückt und wähle „Voz Pet“",
+"Escuta desligada": "Zuhören aus"
+});

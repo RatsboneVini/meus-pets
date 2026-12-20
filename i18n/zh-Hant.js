@@ -1892,3 +1892,15 @@ Object.assign(window.I18N_DICT['zh-Hant'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "例如:咪咪、豆豆。有助於語音記錄",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "目前語音記錄能理解葡萄牙語、英語和西班牙語的句子。其他語言的句子會儲存為備註"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['zh-Hant'], {
+"Registro por voz": "語音記錄",
+"Escuta ligada": "一直聆聽",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "應用程式開著且螢幕亮著時,說「{0}」,語音記錄會自動開啟",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "可以一次說完:「{0}」、發生了什麼,再說「{1}」",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "應用程式開著時麥克風會一直開啟:較耗電,瀏覽器也會顯示麥克風標誌。關閉應用程式或鎖定螢幕後不會聆聽",
+"Escutando: diga “{0}”": "正在聆聽:請說「{0}」",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "捷徑:在主畫面長按應用程式圖示,選擇「Voz Pet」",
+"Escuta desligada": "已關閉聆聽"
+});

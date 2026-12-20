@@ -1893,3 +1893,15 @@ Object.assign(window.I18N_DICT['ar'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "مثال: ميمي، بسبوسة. يساعد التسجيل بالصوت",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "حاليًا يفهم التسجيل بالصوت الجمل بالبرتغالية والإنجليزية والإسبانية. في اللغات الأخرى تُحفظ الجملة كملاحظة"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['ar'], {
+"Registro por voz": "التسجيل بالصوت",
+"Escuta ligada": "الاستماع مفعّل",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "عندما يكون التطبيق مفتوحًا والشاشة مضاءة، قل «{0}» فيفتح التسجيل بالصوت وحده",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "يمكنك قول كل شيء مرة واحدة: «{0}»، وما حدث، و«{1}»",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "يبقى الميكروفون مفعّلًا ما دام التطبيق مفتوحًا: يستهلك بطارية أكثر ويعرض المتصفح مؤشر الميكروفون. عند إغلاق التطبيق أو قفل الشاشة لا يستمع",
+"Escutando: diga “{0}”": "أستمع: قل «{0}»",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "اختصار: اضغط مطولًا على أيقونة التطبيق في الشاشة الرئيسية واختر «Voz Pet»",
+"Escuta desligada": "تم إيقاف الاستماع"
+});

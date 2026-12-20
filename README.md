@@ -8,7 +8,7 @@ App gratuito para monitorar, registrar e cuidar dos pets. Funciona no celular e 
 - Agenda com lembretes (e envio para o calendário do celular)
 - Gastos por categoria e por pet, com exportação para planilha
 - Documentos (carteirinha, receitas, exames, fotos)
-- Registro por voz: fale "Malfoy tomou o vermífugo hoje" e o formulário abre preenchido para conferir; termine com "salvar dados" para salvar sem tocar (voz.js; teste com `node ferramentas/testar-voz.js`)
+- Registro por voz: fale "Malfoy tomou o vermífugo hoje" e o formulário abre preenchido para conferir; termine com "salvar dados" para salvar sem tocar; com a Escuta ligada (Ajustes), diga "voz pet"; atalho "Voz Pet" no ícone. Frases de todos os idiomas em voz-frases.js (voz.js; teste com `node ferramentas/testar-voz.js`)
 
 Os dados ficam salvos só no aparelho (sem conta, sem servidor). Use **Ajustes → Exportar backup** para guardar uma cópia ou passar de um aparelho para outro.
 

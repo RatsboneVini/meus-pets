@@ -1886,3 +1886,15 @@ Object.assign(window.I18N_DICT['sw'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "mfano: Mimi, Simba. Husaidia kurekodi kwa sauti",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Kwa sasa, kurekodi kwa sauti kunaelewa sentensi za Kireno, Kiingereza na Kihispania. Kwa lugha nyingine, sentensi huhifadhiwa kama dokezo"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['sw'], {
+"Registro por voz": "Kurekodi kwa sauti",
+"Escuta ligada": "Kusikiliza kumewashwa",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Programu ikiwa wazi na skrini ikiwa imewashwa, sema “{0}” na kurekodi kwa sauti kutafunguka chenyewe",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Unaweza kusema yote mara moja: “{0}”, kilichotokea na “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Maikrofoni inabaki imewashwa wakati programu iko wazi: inatumia betri zaidi na kivinjari kinaonyesha alama ya maikrofoni. Programu ikifungwa au skrini ikifungwa, haisikilizi",
+"Escutando: diga “{0}”": "Ninasikiliza: sema “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Njia ya mkato: bonyeza kwa muda ikoni ya programu kwenye skrini ya mwanzo na uchague “Voz Pet”",
+"Escuta desligada": "Kusikiliza kumezimwa"
+});

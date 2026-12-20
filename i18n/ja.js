@@ -1891,3 +1891,15 @@ Object.assign(window.I18N_DICT['ja'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "例:ミミ、タマ。声での記録に役立ちます",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "現在、声での記録はポルトガル語・英語・スペイン語の文を理解します。ほかの言語では文はメモとして残ります"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['ja'], {
+"Registro por voz": "音声記録",
+"Escuta ligada": "常に聞き取る",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "アプリを開いて画面がついているとき「{0}」と言うと、音声記録が自動で開きます",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "一度にまとめて言えます:「{0}」、起きたこと、そして「{1}」",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "アプリを開いている間はマイクがオンのままです:電池を多く使い、ブラウザーにマイクの表示が出ます。アプリを閉じたり画面をロックしたりすると聞き取りません",
+"Escutando: diga “{0}”": "聞き取り中:「{0}」と言ってください",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "ショートカット:ホーム画面でアプリのアイコンを長押しして「Voz Pet」を選びます",
+"Escuta desligada": "聞き取りをオフにしました"
+});

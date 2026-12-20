@@ -1889,3 +1889,15 @@ Object.assign(window.I18N_DICT['si'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "උදා: මිමි, ටොමී. හඬ සටහනට උදව් වේ",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "දැනට හඬ සටහන පෘතුගීසි, ඉංග්‍රීසි සහ ස්පාඤ්ඤ වාක්‍ය තේරුම් ගනී. වෙනත් භාෂාවල වාක්‍යය සටහනක් ලෙස තැබේ"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['si'], {
+"Registro por voz": "හඬ සටහන",
+"Escuta ligada": "සවන් දීම සක්‍රියයි",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "යෙදුම විවෘතව සහ තිරය දැල්වී ඇති විට “{0}” කියන්න, හඬ සටහන ඉබේම විවෘත වේ",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "සියල්ල එකවර කිව හැක: “{0}”, සිදු වූ දේ සහ “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "යෙදුම විවෘතව ඇති තාක් මයික් ක්‍රියාත්මකයි: වැඩි බැටරියක් වැය වන අතර බ්‍රව්සරය මයික් සලකුණ පෙන්වයි. යෙදුම වසා ඇති විට හෝ තිරය අගුළු දමා ඇති විට සවන් නොදේ",
+"Escutando: diga “{0}”": "සවන් දෙමින්: “{0}” කියන්න",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "කෙටිමඟ: මුල් තිරයේ යෙදුම් නිරූපකය තද කර අල්ලා “Voz Pet” තෝරන්න",
+"Escuta desligada": "සවන් දීම නවත්වා ඇත"
+});

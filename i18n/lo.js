@@ -1889,3 +1889,15 @@ Object.assign(window.I18N_DICT['lo'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "ເຊັ່ນ: ມີມີ່, ສົ້ມ. ຊ່ວຍບັນທຶກດ້ວຍສຽງ",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "ຕອນນີ້ການບັນທຶກດ້ວຍສຽງເຂົ້າໃຈປະໂຫຍກພາສາປອກຕຸຍການ, ອັງກິດ ແລະ ສະເປນ. ພາສາອື່ນຈະເກັບປະໂຫຍກໄວ້ເປັນໂນ້ດ"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['lo'], {
+"Registro por voz": "ບັນທຶກດ້ວຍສຽງ",
+"Escuta ligada": "ຟັງຕະຫຼອດ",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "ເມື່ອເປີດແອັບ ແລະ ໜ້າຈໍເປີດຢູ່, ເວົ້າວ່າ “{0}” ແລ້ວການບັນທຶກດ້ວຍສຽງຈະເປີດເອງ",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "ເວົ້າທັງໝົດໃນຄັ້ງດຽວໄດ້: “{0}”, ສິ່ງທີ່ເກີດຂຶ້ນ ແລະ “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "ໄມຈະເປີດຢູ່ຕະຫຼອດທີ່ແອັບເປີດ: ໃຊ້ແບັດເຕີຣີຫຼາຍຂຶ້ນ ແລະ ບຣາວເຊີຈະສະແດງສັນຍາລັກໄມ. ເມື່ອປິດແອັບ ຫຼື ລັອກໜ້າຈໍ, ມັນຈະບໍ່ຟັງ",
+"Escutando: diga “{0}”": "ກຳລັງຟັງ: ເວົ້າວ່າ “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "ທາງລັດ: ກົດຄ້າງທີ່ໄອຄອນແອັບໃນໜ້າຫຼັກ ແລ້ວເລືອກ “Voz Pet”",
+"Escuta desligada": "ປິດການຟັງແລ້ວ"
+});

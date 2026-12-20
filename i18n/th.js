@@ -1893,3 +1893,15 @@ Object.assign(window.I18N_DICT['th'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "เช่น: มีมี่, ส้มโอ ช่วยให้บันทึกด้วยเสียงได้ดีขึ้น",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "ตอนนี้การบันทึกด้วยเสียงเข้าใจประโยคภาษาโปรตุเกส อังกฤษ และสเปน ภาษาอื่นจะเก็บประโยคไว้เป็นโน้ต"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['th'], {
+"Registro por voz": "บันทึกด้วยเสียง",
+"Escuta ligada": "ฟังตลอด",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "เมื่อเปิดแอปและหน้าจอติดอยู่ พูดว่า “{0}” แล้วการบันทึกด้วยเสียงจะเปิดเอง",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "พูดทั้งหมดในครั้งเดียวได้: “{0}” สิ่งที่เกิดขึ้น และ “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "ไมค์จะเปิดอยู่ตลอดที่แอปเปิด: ใช้แบตเตอรี่มากขึ้นและเบราว์เซอร์จะแสดงสัญลักษณ์ไมค์ เมื่อปิดแอปหรือล็อกหน้าจอ จะไม่ฟัง",
+"Escutando: diga “{0}”": "กำลังฟัง: พูดว่า “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "ทางลัด: กดค้างที่ไอคอนแอปบนหน้าจอหลักแล้วเลือก “Voz Pet”",
+"Escuta desligada": "ปิดการฟังแล้ว"
+});

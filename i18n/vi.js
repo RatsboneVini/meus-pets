@@ -1888,3 +1888,15 @@ Object.assign(window.I18N_DICT['vi'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "vd: Mimi, Mèo. Giúp ghi bằng giọng nói",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Hiện tại, ghi bằng giọng nói hiểu câu tiếng Bồ Đào Nha, tiếng Anh và tiếng Tây Ban Nha. Ở ngôn ngữ khác, câu được lưu thành ghi chú"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['vi'], {
+"Registro por voz": "Ghi bằng giọng nói",
+"Escuta ligada": "Luôn lắng nghe",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Khi ứng dụng đang mở và màn hình bật, hãy nói “{0}” và phần ghi bằng giọng nói tự mở",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Bạn có thể nói tất cả một lần: “{0}”, điều đã xảy ra và “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Micro luôn bật khi ứng dụng đang mở: tốn pin hơn và trình duyệt hiện biểu tượng micro. Khi đóng ứng dụng hoặc khóa màn hình, nó không nghe",
+"Escutando: diga “{0}”": "Đang nghe: hãy nói “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Phím tắt: nhấn giữ biểu tượng ứng dụng trên màn hình chính và chọn “Voz Pet”",
+"Escuta desligada": "Đã tắt lắng nghe"
+});

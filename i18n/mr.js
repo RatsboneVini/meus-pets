@@ -1890,3 +1890,15 @@ Object.assign(window.I18N_DICT['mr'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "उदा.: मिमी, मोती. बोलून नोंद करण्यास मदत होते",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "सध्या बोलून नोंद पोर्तुगीज, इंग्रजी आणि स्पॅनिश वाक्ये समजते. इतर भाषांमध्ये वाक्य नोट म्हणून राहते"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['mr'], {
+"Registro por voz": "आवाजाने नोंद",
+"Escuta ligada": "ऐकणे सुरू",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "अॅप उघडे आणि स्क्रीन सुरू असताना “{0}” म्हणा, आवाजाने नोंद आपोआप उघडेल",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "सगळे एकदम म्हणू शकता: “{0}”, काय झाले आणि “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "अॅप उघडे असेपर्यंत माइक सुरू राहतो: जास्त बॅटरी लागते आणि ब्राउझर माइकची खूण दाखवतो. अॅप बंद किंवा स्क्रीन लॉक असताना ऐकत नाही",
+"Escutando: diga “{0}”": "ऐकत आहे: “{0}” म्हणा",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "शॉर्टकट: होम स्क्रीनवर अॅपचा आयकॉन दाबून धरा आणि “Voz Pet” निवडा",
+"Escuta desligada": "ऐकणे बंद केले"
+});

@@ -1893,3 +1893,15 @@ Object.assign(window.I18N_DICT['km'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "ឧ. មីមី, តូមី។ ជួយការកត់ត្រាដោយសំឡេង",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "បច្ចុប្បន្ន ការកត់ត្រាដោយសំឡេងយល់ប្រយោគជាភាសាព័រទុយហ្គាល់ អង់គ្លេស និងអេស្ប៉ាញ។ ភាសាផ្សេងទៀត ប្រយោគត្រូវរក្សាទុកជាកំណត់ចំណាំ"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['km'], {
+"Registro por voz": "ការកត់ត្រាដោយសំឡេង",
+"Escuta ligada": "ការស្តាប់បើក",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "ពេលកម្មវិធីបើក ហើយអេក្រង់ភ្លឺ សូមនិយាយ “{0}” ហើយការកត់ត្រាដោយសំឡេងនឹងបើកដោយខ្លួនឯង",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "អាចនិយាយទាំងអស់ក្នុងពេលតែមួយ: “{0}” អ្វីដែលបានកើតឡើង និង “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "មីក្រូហ្វូននៅបើកដរាបណាកម្មវិធីបើក: ស៊ីថ្មច្រើនជាង ហើយកម្មវិធីរុករកបង្ហាញសញ្ញាមីក្រូហ្វូន។ ពេលបិទកម្មវិធី ឬចាក់សោអេក្រង់ វាមិនស្តាប់ទេ",
+"Escutando: diga “{0}”": "កំពុងស្តាប់: សូមនិយាយ “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "ផ្លូវកាត់: ចុចឱ្យជាប់លើរូបតំណាងកម្មវិធីនៅអេក្រង់ដើម ហើយជ្រើស “Voz Pet”",
+"Escuta desligada": "បានបិទការស្តាប់"
+});

@@ -1892,3 +1892,15 @@ Object.assign(window.I18N_DICT['he'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "למשל: מימי, שוקו. עוזר לרישום בקול",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "כרגע הרישום בקול מבין משפטים בפורטוגזית, אנגלית וספרדית. בשפות אחרות המשפט נשמר כהערה"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['he'], {
+"Registro por voz": "רישום בקול",
+"Escuta ligada": "האזנה פעילה",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "כשהאפליקציה פתוחה והמסך דולק, אמור „{0}” והרישום בקול ייפתח לבד",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "אפשר לומר הכול בבת אחת: „{0}”, מה קרה ו„{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "המיקרופון נשאר פעיל כל עוד האפליקציה פתוחה: זה צורך יותר סוללה והדפדפן מציג את סימן המיקרופון. כשהאפליקציה סגורה או המסך נעול, הוא לא מקשיב",
+"Escutando: diga “{0}”": "מקשיב: אמור „{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "קיצור דרך: לחץ לחיצה ארוכה על סמל האפליקציה במסך הבית ובחר „Voz Pet”",
+"Escuta desligada": "ההאזנה כובתה"
+});

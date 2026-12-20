@@ -1882,3 +1882,15 @@ Object.assign(window.I18N_DICT['nl'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "bijv.: Mimi, Bobbie. Helpt bij inspreken",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Voorlopig begrijpt inspreken Portugese, Engelse en Spaanse zinnen. In andere talen wordt de zin als notitie bewaard"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['nl'], {
+"Registro por voz": "Inspreken",
+"Escuta ligada": "Luisteren aan",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Met de app open en het scherm aan, zeg “{0}” en inspreken opent vanzelf",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Je kunt alles in één keer zeggen: “{0}”, wat er gebeurde en “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "De microfoon blijft aan zolang de app open is: dat kost meer batterij en de browser toont de microfoonmelding. Met de app dicht of het scherm vergrendeld luistert hij niet",
+"Escutando: diga “{0}”": "Luistert: zeg “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Snelkoppeling: houd het app-icoon op het beginscherm ingedrukt en kies “Voz Pet”",
+"Escuta desligada": "Luisteren uit"
+});

@@ -1891,3 +1891,15 @@ Object.assign(window.I18N_DICT['ps'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "لکه: میمي، پیشو. له غږیز ثبت سره مرسته کوي",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "اوس مهال غږیز ثبت په پرتګالي، انګلیسي او هسپانوي جملې پوهېږي. په نورو ژبو کې جمله د یادښت په توګه پاتې کېږي"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['ps'], {
+"Registro por voz": "غږیز ثبت",
+"Escuta ligada": "اورېدل روښانه",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "کله چې اپ پرانیستی وي او سکرین روښانه وي، «{0}» ووایاست او غږیز ثبت پخپله پرانیستل کېږي",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "تاسو کولی شئ ټول یو ځل ووایاست: «{0}»، څه پېښ شول او «{1}»",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "تر هغه چې اپ پرانیستی وي مایکروفون روښانه پاتې کېږي: ډېره بیټري لګوي او براوزر د مایکروفون نښه ښیي. کله چې اپ بند یا سکرین قفل وي، نه اوري",
+"Escutando: diga “{0}”": "اورم: «{0}» ووایاست",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "لنډلار: د کور په سکرین د اپ نښه ټینګه کېکاږئ او «Voz Pet» وټاکئ",
+"Escuta desligada": "اورېدل بند شول"
+});

@@ -1892,3 +1892,15 @@ Object.assign(window.I18N_DICT['kn'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "ಉದಾ: ಮಿಮಿ, ಟಾಮಿ. ಧ್ವನಿ ದಾಖಲೆಗೆ ಸಹಾಯ",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "ಸದ್ಯಕ್ಕೆ ಧ್ವನಿ ದಾಖಲೆ ಪೋರ್ಚುಗೀಸ್, ಇಂಗ್ಲಿಷ್ ಮತ್ತು ಸ್ಪ್ಯಾನಿಷ್ ವಾಕ್ಯಗಳನ್ನು ಅರ್ಥಮಾಡಿಕೊಳ್ಳುತ್ತದೆ. ಇತರ ಭಾಷೆಗಳಲ್ಲಿ ವಾಕ್ಯ ಟಿಪ್ಪಣಿಯಾಗಿ ಉಳಿಯುತ್ತದೆ"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['kn'], {
+"Registro por voz": "ಧ್ವನಿ ದಾಖಲೆ",
+"Escuta ligada": "ಕೇಳುವುದು ಆನ್",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "ಆ್ಯಪ್ ತೆರೆದು ಪರದೆ ಆನ್ ಇರುವಾಗ “{0}” ಎಂದು ಹೇಳಿ, ಧ್ವನಿ ದಾಖಲೆ ತಾನಾಗಿ ತೆರೆಯುತ್ತದೆ",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "ಎಲ್ಲವನ್ನೂ ಒಮ್ಮೆಲೇ ಹೇಳಬಹುದು: “{0}”, ಏನಾಯಿತು ಮತ್ತು “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "ಆ್ಯಪ್ ತೆರೆದಿರುವವರೆಗೆ ಮೈಕ್ ಆನ್ ಇರುತ್ತದೆ: ಹೆಚ್ಚು ಬ್ಯಾಟರಿ ಖರ್ಚಾಗುತ್ತದೆ ಮತ್ತು ಬ್ರೌಸರ್ ಮೈಕ್ ಗುರುತು ತೋರಿಸುತ್ತದೆ. ಆ್ಯಪ್ ಮುಚ್ಚಿದ್ದರೆ ಅಥವಾ ಪರದೆ ಲಾಕ್ ಆಗಿದ್ದರೆ ಕೇಳುವುದಿಲ್ಲ",
+"Escutando: diga “{0}”": "ಕೇಳುತ್ತಿದ್ದೇನೆ: “{0}” ಎಂದು ಹೇಳಿ",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "ಶಾರ್ಟ್‌ಕಟ್: ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ ಆ್ಯಪ್ ಐಕಾನ್ ಒತ್ತಿ ಹಿಡಿದು “Voz Pet” ಆಯ್ಕೆಮಾಡಿ",
+"Escuta desligada": "ಕೇಳುವುದು ಆಫ್ ಆಗಿದೆ"
+});

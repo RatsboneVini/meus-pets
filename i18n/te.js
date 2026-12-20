@@ -1891,3 +1891,15 @@ Object.assign(window.I18N_DICT['te'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "ఉదా: మిమి, టామీ. వాయిస్ నమోదుకు సహాయపడుతుంది",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "ప్రస్తుతం వాయిస్ నమోదు పోర్చుగీస్, ఇంగ్లీష్, స్పానిష్ వాక్యాలను అర్థం చేసుకుంటుంది. ఇతర భాషల్లో వాక్యం నోట్‌గా ఉంటుంది"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['te'], {
+"Registro por voz": "వాయిస్ నమోదు",
+"Escuta ligada": "వినడం ఆన్",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "యాప్ తెరిచి, స్క్రీన్ ఆన్‌లో ఉన్నప్పుడు “{0}” అని చెప్పండి, వాయిస్ నమోదు దానంతటదే తెరుచుకుంటుంది",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "అన్నీ ఒకేసారి చెప్పవచ్చు: “{0}”, ఏమైందో, తర్వాత “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "యాప్ తెరిచి ఉన్నంతవరకు మైక్ ఆన్‌లో ఉంటుంది: ఎక్కువ బ్యాటరీ ఖర్చవుతుంది, బ్రౌజర్ మైక్ గుర్తు చూపిస్తుంది. యాప్ మూసినా లేదా స్క్రీన్ లాక్ అయినా వినదు",
+"Escutando: diga “{0}”": "వింటున్నాను: “{0}” అని చెప్పండి",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "షార్ట్‌కట్: హోమ్ స్క్రీన్‌లో యాప్ ఐకాన్‌ను నొక్కి పట్టి “Voz Pet” ఎంచుకోండి",
+"Escuta desligada": "వినడం ఆపివేయబడింది"
+});

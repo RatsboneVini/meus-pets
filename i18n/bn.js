@@ -1893,3 +1893,15 @@ Object.assign(window.I18N_DICT['bn'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "যেমন: মিমি, টমি। বলে লেখায় সাহায্য করে",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "আপাতত বলে লেখা পর্তুগিজ, ইংরেজি ও স্প্যানিশ বাক্য বোঝে। অন্য ভাষায় বাক্যটি নোট হিসেবে থাকে"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['bn'], {
+"Registro por voz": "কণ্ঠে লেখা",
+"Escuta ligada": "শোনা চালু",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "অ্যাপ খোলা আর স্ক্রিন চালু থাকলে “{0}” বলুন, কণ্ঠে লেখা নিজে থেকে খুলবে",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "সব একবারে বলতে পারেন: “{0}”, কী হয়েছে আর “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "অ্যাপ খোলা থাকা পর্যন্ত মাইক চালু থাকে: বেশি ব্যাটারি খরচ হয় আর ব্রাউজার মাইকের চিহ্ন দেখায়। অ্যাপ বন্ধ বা স্ক্রিন লক থাকলে শোনে না",
+"Escutando: diga “{0}”": "শুনছি: “{0}” বলুন",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "শর্টকাট: হোম স্ক্রিনে অ্যাপের আইকন চেপে ধরে “Voz Pet” বেছে নিন",
+"Escuta desligada": "শোনা বন্ধ হয়েছে"
+});

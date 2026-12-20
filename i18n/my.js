@@ -1890,3 +1890,15 @@ Object.assign(window.I18N_DICT['my'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "ဥပမာ: မီမီ၊ တော်မီ။ အသံမှတ်တမ်းကို ကူညီသည်",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "လောလောဆယ် အသံမှတ်တမ်းသည် ပေါ်တူဂီ၊ အင်္ဂလိပ်နှင့် စပိန် ဝါကျများကို နားလည်သည်။ အခြားဘာသာများတွင် ဝါကျကို မှတ်စုအဖြစ် ထားသည်"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['my'], {
+"Registro por voz": "အသံမှတ်တမ်း",
+"Escuta ligada": "အမြဲနားထောင်ရန်",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "အက်ပ်ဖွင့်ထားပြီး မျက်နှာပြင်ပွင့်နေချိန် “{0}” ဟု ပြောပါ၊ အသံမှတ်တမ်း အလိုအလျောက် ပွင့်လာမည်",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "အားလုံးကို တစ်ခါတည်း ပြောနိုင်သည်: “{0}”၊ ဖြစ်ခဲ့သည့်အရာ နှင့် “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "အက်ပ်ဖွင့်ထားသရွေ့ မိုက် ဖွင့်ထားမည်: ဘက်ထရီ ပိုကုန်ပြီး ဘရောက်ဆာက မိုက်သင်္ကေတ ပြမည်။ အက်ပ်ပိတ်ထားလျှင် သို့မဟုတ် မျက်နှာပြင်သော့ခတ်ထားလျှင် နားမထောင်ပါ",
+"Escutando: diga “{0}”": "နားထောင်နေသည်: “{0}” ဟု ပြောပါ",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "ဖြတ်လမ်း: ပင်မမျက်နှာပြင်ရှိ အက်ပ်အိုင်ကွန်ကို ဖိထားပြီး “Voz Pet” ကို ရွေးပါ",
+"Escuta desligada": "နားထောင်ခြင်း ပိတ်လိုက်ပြီ"
+});

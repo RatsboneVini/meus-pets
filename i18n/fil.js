@@ -1878,3 +1878,15 @@ Object.assign(window.I18N_DICT['fil'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "hal.: Mimi, Bantay. Nakakatulong sa pagtatala gamit ang boses",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Sa ngayon, naiintindihan ng voice logging ang mga pangungusap sa Portuguese, English at Spanish. Sa ibang wika, itatabi ang pangungusap bilang note"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['fil'], {
+"Registro por voz": "Pagtatala gamit ang boses",
+"Escuta ligada": "Laging nakikinig",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Kapag bukas ang app at naka-on ang screen, sabihin ang “{0}” at kusang bubukas ang pagtatala gamit ang boses",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Puwede mong sabihin lahat nang sabay: “{0}”, ang nangyari at “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Naka-on ang mikropono habang bukas ang app: mas malakas sa baterya at ipinapakita ng browser ang indicator ng mikropono. Kapag sarado ang app o naka-lock ang screen, hindi ito nakikinig",
+"Escutando: diga “{0}”": "Nakikinig: sabihin ang “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Shortcut: pindutin nang matagal ang icon ng app sa home screen at piliin ang “Voz Pet”",
+"Escuta desligada": "Naka-off ang pakikinig"
+});

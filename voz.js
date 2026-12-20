@@ -172,19 +172,16 @@ const VZ_DIARIO = [
 ];
 
 /* "salvar dados" no fim da frase: salva sem tocar (pt, en, es). Devolve o texto sem o comando. */
-const VZ_SAVE_WORDS = [
-  'salvar dados', 'salva dados', 'salve dados', 'salvar os dados', 'salvar meus dados', 'pode salvar os dados', 'pode salvar dados', 'gravar dados', 'guardar dados', // pt
-  'save data', 'save the data', 'save my data', // en
-  'guardar datos', 'guarda datos', 'guarda los datos', 'guardar los datos', 'guardar mis datos', // es
-  'enregistrer les données', 'enregistrer les donnees', 'sauvegarder les données', 'enregistre les données', // fr
-  'daten speichern', 'speichere daten', 'die daten speichern', // de
-  'salva dati', 'salva i dati', 'salvare i dati', // it
-  'gegevens opslaan', 'sla gegevens op', 'zapisz dane', 'verileri kaydet', 'simpan data', 'simpen data', 'i-save ang data', 'hifadhi data', 'lưu dữ liệu',
-  'сохранить данные', 'сохрани данные', 'зберегти дані', 'збережи дані', 'שמור נתונים', 'احفظ البيانات', 'ذخیره داده‌ها', 'ذخیره داده ها', 'ڈیٹا محفوظ کریں', 'معلومات خوندي کړه',
-  'ውሂብ አስቀምጥ', 'डेटा सेव करो', 'डेटा सेव करें', 'डेटा सहेजें', 'डेटा सेव्ह करा', 'डाटा सेभ गर', 'ডেটা সেভ করো', 'ਡਾਟਾ ਸੇਵ ਕਰੋ', 'ડેટા સેવ કરો', 'தரவைச் சேமி',
-  'డేటా సేవ్ చేయి', 'ಡೇಟಾ ಉಳಿಸು', 'ഡാറ്റ സേവ് ചെയ്യുക', 'දත්ත සුරකින්න', 'บันทึกข้อมูล', 'ບັນທຶກຂໍ້ມູນ', 'ဒေတာ သိမ်းပါ', 'រក្សាទុកទិន្នន័យ', '데이터 저장', '데이터 저장해',
-  'データを保存', 'データ保存', '保存数据', '儲存資料', '保存數據',
-];
+// frases de cada idioma ficam em voz-frases.js (regra: todo idioma do app tem "voz pet" e "salvar dados")
+const VZ_FR = () => window.VZ_FRASES || { 'pt-BR': { wake: ['voz pet'], save: ['salvar dados'] }, en: { wake: ['voice pet'], save: ['save data'] }, es: { wake: ['voz pet'], save: ['guardar datos'] } };
+const VZ_SAVE_WORDS = Object.values(VZ_FR()).flatMap((f) => f.save || []);
+const VZ_WAKE_WORDS = [...new Set(Object.values(VZ_FR()).flatMap((f) => f.wake || []))];
+// frase do idioma atual (a 1ª da lista é a que aparece na tela)
+function vzPhrase(kind) {
+  const F = VZ_FR(), l = String(window.APP_LANG || 'pt-BR');
+  const f = F[l] || F[l.split('-')[0]] || F[Object.keys(F).find((k) => k.split('-')[0] === l.split('-')[0])] || F.en || F['pt-BR'];
+  return (f[kind] || [])[0] || '';
+}
 const vzFold = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
 function vzSaveCmd(texto) {
   let t = String(texto || '').trim().normalize('NFC');
@@ -200,6 +197,38 @@ function vzSaveCmd(texto) {
     return { text: rest.trim(), save: true };
   }
   return { text: t, save: false };
+}
+
+/* "voz pet" em qualquer ponto da fala. Devolve { found, rest } (rest = o que veio depois da frase). */
+const vzFoldCh = (c) => (c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') || ' ')[0];
+const VZ_NOSPACE = /[\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+function vzWake(texto) {
+  const t = String(texto || '');
+  const chars = [...t];
+  const folded = chars.map((c) => (/[\s\p{P}]/u.test(c) ? ' ' : vzFoldCh(c)));
+  const f = folded.join('');
+  // posições de cada caractere de "f" em "t" (para recortar o resto da frase original)
+  const pos = []; let k = 0; for (const c of chars) { pos.push(k); k += c.length; }
+  let best = null;
+  for (const w of VZ_WAKE_WORDS) {
+    const wf = [...w].map((c) => (/[\s\p{P}]/u.test(c) ? ' ' : vzFoldCh(c))).join('').trim().replace(/\s+/g, ' ');
+    if (!wf) continue;
+    let start = -1, end = -1;
+    if (VZ_NOSPACE.test(wf)) {
+      // línguas sem espaço entre palavras: compara sem espaços
+      const idx = [], sp = []; folded.forEach((c, i) => { if (c !== ' ') { idx.push(i); sp.push(c); } });
+      const j = sp.join('').indexOf(wf.replace(/ /g, ''));
+      if (j >= 0) { start = idx[j]; end = idx[j + wf.replace(/ /g, '').length - 1] + 1; }
+    } else {
+      const re = new RegExp(`(^|\\s)(${wf.split(' ').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')})(?=\\s|$)`, 'u');
+      const m = re.exec(f);
+      if (m) { start = m.index + m[1].length; end = start + m[2].length; }
+    }
+    if (start >= 0 && (!best || start < best.start)) best = { start, end };
+  }
+  if (!best) return { found: false, rest: '' };
+  const cut = best.end < chars.length ? pos[best.end] : t.length;
+  return { found: true, rest: t.slice(cut).replace(/^[\s\p{P}]+/u, '').trim() };
 }
 
 /**
@@ -359,7 +388,7 @@ function vzExamples() {
 function vzStop() { if (vzActive) { try { vzActive.abort(); } catch (e) {} vzActive = null; } }
 
 function openVoz(ctx = {}) {
-  vzStop();
+  vzStop(); if (typeof vzWakeStop === 'function') vzWakeStop();
   const ok = !!VZ_REC;
   openModal({
     title: '🎤 ' + vt('Registrar falando'),
@@ -546,3 +575,135 @@ if (typeof quickAdd === 'function') {
     body.prepend(b);
   };
 }
+
+/* ================= Escuta ligada: com o app aberto, "voz pet" abre o registro por voz ================= */
+/* Só funciona com o app aberto e a tela ligada (limite do navegador). Com app fechado e tela bloqueada fica para o
+   app nativo (ver docs/voz-nativo.md). O microfone fica ligado: o navegador mostra o aviso de microfone. */
+let vzWakeRec = null, vzWakeTimer = null, vzWakeFails = 0, vzWakeActing = false;
+const vzWakeOn = () => { try { return localStorage.getItem('mp-voz-escuta') === '1'; } catch (e) { return false; } };
+function vzWakeSet(on) {
+  try { localStorage.setItem('mp-voz-escuta', on ? '1' : '0'); } catch (e) {}
+  if (typeof state !== 'undefined' && state.settings) { state.settings.vozEscuta = !!on; save().catch(() => {}); }
+  vzWakeFails = 0;
+  if (on) vzWakeStart(); else vzWakeStop();
+  vzWakePill();
+}
+function vzWakeStop() {
+  clearTimeout(vzWakeTimer);
+  if (vzWakeRec) { const r = vzWakeRec; vzWakeRec = null; try { r.abort(); } catch (e) {} }
+  vzWakePill();
+}
+function vzWakeCanRun() {
+  return VZ_REC && vzWakeOn() && document.visibilityState === 'visible' && !modal.open && !vzActive && !vzWakeActing
+    && !document.body.classList.contains('auth-mode') && !document.body.classList.contains('welcoming');
+}
+function vzWakeLater(ms = 400) { clearTimeout(vzWakeTimer); vzWakeTimer = setTimeout(vzWakeStart, ms); }
+function vzWakeStart() {
+  clearTimeout(vzWakeTimer);
+  if (vzWakeRec) return;
+  if (!vzWakeCanRun()) {
+    // ocupado (janela aberta, acabou de agir): tenta de novo daqui a pouco
+    if (VZ_REC && vzWakeOn() && document.visibilityState === 'visible') vzWakeTimer = setTimeout(vzWakeStart, 1500);
+    vzWakePill(); return;
+  }
+  const r = new VZ_REC();
+  r.lang = vzLang(); r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  let started = Date.now(), pending = null;
+  const act = (rest) => {
+    if (vzWakeActing) return;
+    vzWakeActing = true; vzWakeStop();
+    setTimeout(() => { vzWakeActing = false; }, 1500);
+    if (rest) vozAplicar(rest, {}); else openVoz({});
+  };
+  r.onresult = (e) => {
+    if (modal.open) { vzWakeStop(); return; }
+    let txt = '', last = e.results[e.results.length - 1];
+    for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript + ' ';
+    // só olha o trecho mais recente (para não reagir de novo a uma fala antiga)
+    const w = vzWake(txt.slice(-300));
+    if (!w.found) return;
+    clearTimeout(pending);
+    if (last.isFinal) act(w.rest);
+    else pending = setTimeout(() => act(vzWake(txt.slice(-300)).rest), 2500);
+  };
+  r.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      vzWakeSet(false);
+      toast(vt('O microfone está bloqueado. Libere o microfone nas configurações do navegador ou use o microfone do teclado.'));
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted') vzWakeFails++;
+  };
+  r.onend = () => {
+    if (vzWakeRec !== r) return;
+    vzWakeRec = null;
+    // sessões que caem logo (sem internet, serviço ocupado) esperam mais antes de tentar de novo
+    const quick = Date.now() - started < 1500;
+    vzWakeFails = quick ? vzWakeFails + 1 : 0;
+    vzWakeLater(Math.min(30000, quick ? 1000 * 2 ** Math.min(vzWakeFails, 5) : 300));
+  };
+  vzWakeRec = r;
+  try { r.start(); } catch (e) { vzWakeRec = null; vzWakeLater(2000); }
+  vzWakePill();
+}
+function vzWakePill() {
+  let el = $('#vzPill');
+  const show = VZ_REC && vzWakeOn();
+  if (!show) { el && el.remove(); return; }
+  if (!el) {
+    el = document.createElement('button'); el.id = 'vzPill'; el.type = 'button'; el.className = 'vz-pill';
+    el.onclick = () => { vzWakeSet(false); toast(vt('Escuta desligada')); if ((location.hash || '').startsWith('#config')) render(); };
+    document.body.appendChild(el);
+  }
+  const live = !!vzWakeRec;
+  el.classList.toggle('live', live);
+  el.innerHTML = `${VZ_MIC}<span>${esc(t('Escutando: diga “{0}”', vzPhrase('wake')))}</span>`;
+  el.setAttribute('aria-label', `${t('Escutando: diga “{0}”', vzPhrase('wake'))}. ${vt('Escuta desligada')}?`);
+  el.title = vt('Escuta desligada') + '?';
+}
+modal.addEventListener('close', () => vzWakeLater(700));
+document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? vzWakeLater(500) : vzWakeStop()));
+window.addEventListener('hashchange', () => vzWakeLater(600));
+// "t" vem do i18n.js; sem ele, só troca {0}, {1}
+if (typeof window.t !== 'function') window.t = (s, ...a) => s.replace(/\{(\d+)\}/g, (_, n) => (a[n] ?? ''));
+
+/* ---------------- Ajustes: seção Registro por voz ---------------- */
+if (typeof renderConfig === 'function') {
+  const origRC = renderConfig;
+  renderConfig = function () {
+    origRC();
+    const anchor = view.querySelector('.a11y-box') || view.querySelector('.fs-box') || view.querySelector('h2');
+    if (!anchor) return;
+    const box = document.createElement('section');
+    box.className = 'vz-box'; box.setAttribute('aria-labelledby', 'vzH');
+    const wake = vzPhrase('wake'), sv = vzPhrase('save');
+    box.innerHTML = `<h2 id="vzH">🎤 ${esc(vt('Registro por voz'))}</h2><div class="card">
+      ${VZ_REC ? `<label class="a11y-row"><span class="a11y-tx"><b>${esc(vt('Escuta ligada'))}</b>
+        <span class="small muted">${esc(t('Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho', wake))}.
+        ${esc(t('Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”', wake, sv))}.</span></span>
+        <input type="checkbox" role="switch" id="vzWakeSw" ${vzWakeOn() ? 'checked' : ''}></label>
+      <p class="small vz-warn">${esc(vt('O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta.'))}</p>`
+        : `<p class="vz-note">${esc(vt('Este navegador não transforma voz em texto aqui. Use o microfone do teclado (🎤) para ditar, ou escreva.'))}</p>`}
+      <p class="small muted" style="margin-bottom:0">📱 ${esc(vt('Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”.'))}</p></div>`;
+    (anchor.closest('section') || anchor).after(box);
+    const sw = $('#vzWakeSw');
+    if (sw) sw.onchange = () => { vzWakeSet(sw.checked); if (sw.checked) toast(t('Escutando: diga “{0}”', wake)); };
+  };
+}
+
+/* ---------------- Atalho do ícone (manifest "shortcuts"): ./?voz=1 abre direto no microfone ---------------- */
+(function vzShortcut() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('voz')) return;
+  history.replaceState(null, '', location.pathname + (location.hash || '#home'));
+  let n = 0;
+  const go = () => {
+    // espera o app terminar de abrir (dados carregados e tela desenhada)
+    // se a tela de Entrar aparecer, espera a pessoa passar por ela (até 1 minuto)
+    const gate = document.body.classList.contains('auth-mode') || document.body.classList.contains('welcoming');
+    const ready = !gate && typeof state !== 'undefined' && view && view.childElementCount && !modal.open;
+    if (!ready) { if (n++ < 400) setTimeout(go, 150); return; }
+    openVoz({});
+  };
+  setTimeout(go, 300);
+})();
+
+setTimeout(() => { if (vzWakeOn()) vzWakeStart(); vzWakePill(); }, 1500);

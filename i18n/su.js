@@ -1882,3 +1882,15 @@ Object.assign(window.I18N_DICT['su'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "conto: Mimi, Moli. Ngabantu catetan sora",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Ayeuna, catetan sora ngan ngarti kalimah basa Portugis, Inggris jeung Spanyol. Dina basa séjén, kalimahna disimpen jadi catetan"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['su'], {
+"Registro por voz": "Catetan sora",
+"Escuta ligada": "Salawasna ngadangukeun",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Nalika aplikasi dibuka jeung layar hurung, ucapkeun “{0}” sarta catetan sora muka sorangan",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Anjeun bisa nyarios sadayana sakaligus: “{0}”, naon anu kajadian jeung “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Mikropon tetep hurung salila aplikasi dibuka: leuwih boros batré jeung browser mintonkeun tanda mikropon. Lamun aplikasi ditutup atawa layar dikonci, teu ngadangukeun",
+"Escutando: diga “{0}”": "Keur ngadangukeun: ucapkeun “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Potong kompas: pencét lila ikon aplikasi dina layar utama tuluy pilih “Voz Pet”",
+"Escuta desligada": "Ngadangukeun dipareuman"
+});

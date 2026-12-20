@@ -1885,3 +1885,15 @@ Object.assign(window.I18N_DICT['tr'], {
 "ex: mamãe, malmal. Ajuda o registro por voz": "örn.: Mimi, Pamuk. Sesle kayda yardımcı olur",
 "Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "Şimdilik sesle kayıt Portekizce, İngilizce ve İspanyolca cümleleri anlıyor. Diğer dillerde cümle not olarak kalır"
 });
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['tr'], {
+"Registro por voz": "Sesle kayıt",
+"Escuta ligada": "Dinleme açık",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "Uygulama açıkken ve ekran yanarken “{0}” de, sesle kayıt kendiliğinden açılsın",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "Hepsini tek seferde söyleyebilirsin: “{0}”, ne olduğunu ve “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "Uygulama açık olduğu sürece mikrofon açık kalır: daha çok pil harcar ve tarayıcı mikrofon göstergesini gösterir. Uygulama kapalıyken veya ekran kilitliyken dinlemez",
+"Escutando: diga “{0}”": "Dinliyorum: “{0}” de",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Kısayol: ana ekranda uygulama simgesine basılı tut ve “Voz Pet”i seç",
+"Escuta desligada": "Dinleme kapatıldı"
+});
