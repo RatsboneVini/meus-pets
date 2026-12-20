@@ -748,3 +748,7 @@ details.sint .sint-i { font-size: 1.3rem; }
 :root[data-theme="dark"] .lv-observar { background: #1c3529; color: #c7f0da; }
 :root[data-theme="dark"] .retro-hero, :root[data-theme="dark"] .retro-call { background: linear-gradient(120deg, #3a2f4d, #4a2a3a); }
 :root[data-theme="dark"] .card.party { background: linear-gradient(90deg, #4a2a3a, #4a3f22); color: var(--ink); }
+
+/* Frase fofa no dia do aniversário (v81) */
+.bday-card .bday-frase { margin: 0 0 10px; font-weight: 700; font-size: 1.02rem; line-height: 1.35; color: #9b3a6b; }
+:root[data-theme="dark"] .bday-card .bday-frase { color: #ffc2dc; }
