@@ -184,7 +184,7 @@ dialog h2 { margin: 0 0 12px; }
 .pet-card:hover { transform: translateY(-2px); transition: transform .15s; }
 .empty .big { animation: bob 2.4s ease-in-out infinite; display: inline-block; }
 @keyframes bob { 50% { transform: translateY(-6px) rotate(-4deg); } }
-.topbar h1::before { content: ""; display: inline-block; width: 1.6em; height: 1.6em; margin-right: .4em; vertical-align: -0.45em; border-radius: 50%; background: url("logo-96.png") center / cover no-repeat; }
+.topbar h1::before { content: ""; display: inline-block; width: 1.6em; height: 1.6em; margin-right: .4em; vertical-align: -0.45em; border-radius: 22%; background: url("logo-96.png") center / cover no-repeat; }
 .pet-card .avatar, .pet-head .avatar { background: var(--card) !important; }
 .pet-head .avatar { box-shadow: 0 0 0 4px var(--p1); }
 
@@ -664,7 +664,7 @@ body.auth-mode .topbar, body.auth-mode .tabbar { display: none !important; }
 body.auth-mode { padding-bottom: env(safe-area-inset-bottom); }
 .auth-wrap { max-width: 420px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 0 24px; display: flex; flex-direction: column; align-items: stretch; }
 .auth-top { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 8px 0 18px; }
-.auth-top img { width: 84px; height: 84px; border-radius: 50%; box-shadow: var(--shadow); }
+.auth-top img { width: 84px; height: 84px; border-radius: 24px; box-shadow: var(--shadow); }
 .auth-app { font-weight: 800; font-size: 1.5rem; color: var(--brand); letter-spacing: .2px; }
 .auth-card { background: var(--card); border: 1px solid var(--line); border-radius: 26px; padding: 22px 20px 20px; box-shadow: var(--shadow); }
 .auth-h { margin: 0 0 4px; font-size: 1.35rem; font-weight: 800; }
