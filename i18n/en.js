@@ -2115,4 +2115,11 @@ window.I18N_DICT['en'] = {"O app foi aberto em outra janela":"The app was opened
 "Máxima":"Maximum",
 "Aa Enorme":"Aa Huge",
 "Aa Máxima":"Aa Maximum",
-"{0} faz {1}":"{0} turns {1}"};
+"{0} faz {1}":"{0} turns {1}",
+"Pets":"Pets",
+"pets 💕":"pets 💕",
+"PET":"PET",
+"Check-up":"Check-up",
+"dose(s)":"dose(s)",
+"Check-ins":"Check-ins",
+"doses":"doses"};
