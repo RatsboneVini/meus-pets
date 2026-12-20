@@ -25,6 +25,12 @@ const VZ_TXT = {
     'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.': 'I didn\'t get the kind of record. I set it as a note; tap Speak again if you prefer.',
     'Para qual pet?': 'Which pet?', 'Gasto da casa (sem pet)': 'Household expense (no pet)',
     'hoje': 'today', 'ontem': 'yesterday',
+    'Dica: termine a frase com “salvar dados” para salvar sem tocar.': 'Tip: end the sentence with “save data” to save without tapping.',
+    'Salvo por voz:': 'Saved by voice:', 'Salvando…': 'Saving…',
+    'Não salvei sozinho: falta preencher': 'I didn\'t save it: please fill in',
+    'Complete e toque em Salvar.': 'Fill it in and tap Save.',
+    'Não salvei sozinho porque não entendi o tipo de registro. Confira e toque em Salvar.': 'I didn\'t save it because I didn\'t get the kind of record. Check it and tap Save.',
+    'Não consegui salvar sozinho. Confira os campos e toque em Salvar.': 'I couldn\'t save it by myself. Check the fields and tap Save.',
   },
   es: {
     'Registrar falando': 'Registrar por voz', 'Toque e fale': 'Toca y habla', 'Ouvindo… pode falar': 'Escuchando… puedes hablar',
@@ -42,6 +48,12 @@ const VZ_TXT = {
     'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.': 'No entendí el tipo de registro. Lo dejé como nota; si prefieres, toca Hablar de nuevo.',
     'Para qual pet?': '¿Para qué mascota?', 'Gasto da casa (sem pet)': 'Gasto de la casa (sin mascota)',
     'hoje': 'hoy', 'ontem': 'ayer',
+    'Dica: termine a frase com “salvar dados” para salvar sem tocar.': 'Consejo: termina la frase con “guardar datos” para guardar sin tocar.',
+    'Salvo por voz:': 'Guardado por voz:', 'Salvando…': 'Guardando…',
+    'Não salvei sozinho: falta preencher': 'No lo guardé: falta completar',
+    'Complete e toque em Salvar.': 'Complétalo y toca Guardar.',
+    'Não salvei sozinho porque não entendi o tipo de registro. Confira e toque em Salvar.': 'No lo guardé porque no entendí el tipo de registro. Revisa y toca Guardar.',
+    'Não consegui salvar sozinho. Confira os campos e toque em Salvar.': 'No pude guardarlo solo. Revisa los campos y toca Guardar.',
   },
 };
 function vzLang() {
@@ -208,14 +220,23 @@ const VZ_DIARIO = [
   [/\b(doente|parece doente|sick|enferm[oa]|malzinho)\b/, 'mood', () => '🤒 Parece doente'],
 ];
 
+/* "salvar dados" no fim da frase: salva sem tocar (pt, en, es). Devolve o texto sem o comando. */
+const VZ_SAVE_RE = /[\s,.;:!-]*(?:\b(?:e|and|y|then|entao|então)\s+)?(?:\b(?:pode|can|puedes)\s+)?\b(?:(?:salvar|salva|salve|gravar|grava|grave)\s+(?:(?:os|meus)\s+)?dados|(?:guardar|guarda|guarde)\s+(?:(?:los|mis)\s+)?datos|save\s+(?:(?:the|my)\s+)?data)[\s.!]*$/i;
+function vzSaveCmd(texto) {
+  const t = String(texto || '').trim();
+  return VZ_SAVE_RE.test(t) ? { text: t.replace(VZ_SAVE_RE, '').trim(), save: true } : { text: t, save: false };
+}
+
 /**
  * Entende uma frase. pets = [{id, name, nick, species}], extra = {meds: [nomes], hoje: 'AAAA-MM-DD'}
  * Devolve { type, petIds, date, fields, diario, heard, summary[] }.
  */
 function vozEntender(texto, pets, extra = {}) {
   const hoje = extra.hoje || (typeof today === 'function' ? today() : vzISO(new Date()));
+  const cmd = vzSaveCmd(texto);
+  texto = cmd.text;
   let s = vzWordsToNum(vzNorm(texto)).replace(/\bv (\d{1,2})\b/g, 'v$1').replace(/\b(\d+) (horas?|hours?|quilos?|kilos?|kg) (?:e|y|and a) (?:meia|meio|media|half)\b/g, '$1.5 $2').replace(/\b(\d+) e meio\b/g, '$1.5').replace(/\b(\d+) e meia\b/g, '$1.5');
-  const out = { type: null, petIds: [], date: vzDate(s, hoje), fields: {}, diario: null, heard: texto };
+  const out = { type: null, petIds: [], date: vzDate(s, hoje), fields: {}, diario: null, heard: texto, autoSave: cmd.save };
 
   // --- pets (nome, apelidos; tolera 1 letra trocada em nomes longos)
   const words = s.split(' ');
@@ -370,6 +391,7 @@ function openVoz(ctx = {}) {
     saveLabel: vt('Entender e conferir'),
     body: `<p class="small muted" style="margin-top:0">${esc(vt('Fale uma frase como:'))}</p>
       <ul class="vz-ex small">${vzExamples().map((e) => `<li>“${esc(e)}”</li>`).join('')}</ul>
+      <p class="small vz-tip">💾 ${esc(vt('Dica: termine a frase com “salvar dados” para salvar sem tocar.'))}</p>
       ${ok ? `<div class="vz-mic-wrap"><button type="button" class="vz-mic" id="vzMic" aria-pressed="false" aria-label="${esc(vt('Começar a falar'))}">${VZ_MIC}</button>
         <div class="vz-mic-l" id="vzMicL" aria-hidden="true">${esc(vt('Toque e fale'))}</div></div>`
         : `<p class="vz-note">${esc(vt('Este navegador não transforma voz em texto aqui. Toque no campo abaixo e use o microfone do teclado (🎤) para ditar, ou escreva.'))}</p>`}
@@ -453,12 +475,12 @@ function vozAplicar(texto, ctx = {}) {
     // não deu para saber o pet: pergunta com botões grandes e segue
     return openModal({
       title: vt('Para qual pet?'),
-      body: `<p class="small muted" style="margin-top:0">${esc(vt('Você disse:'))} “${esc(texto)}”</p>
+      body: `<p class="small muted" style="margin-top:0">${esc(vt('Você disse:'))} “${esc(r.heard)}”</p>
         <div class="list">${state.pets.map((p) => `<button type="button" class="card pet-card" data-vzp="${p.id}">${avatarHTML(p)}<div class="name">${esc(p.name)}</div></button>`).join('')}</div>`,
-      onOpen: () => document.querySelectorAll('[data-vzp]').forEach((b) => (b.onclick = () => { modal.close(); vzOpenForm(r, [b.dataset.vzp], texto); })),
+      onOpen: () => document.querySelectorAll('[data-vzp]').forEach((b) => (b.onclick = () => { modal.close(); vzOpenForm(r, [b.dataset.vzp], r.heard); })),
     });
   }
-  vzOpenForm(r, r.petIds, texto);
+  vzOpenForm(r, r.petIds, r.heard);
 }
 
 function vzOpenForm(r, petIds, texto) {
@@ -486,6 +508,28 @@ function vzOpenForm(r, petIds, texto) {
     const fd = $('#f_date'); if (fd) fd.dispatchEvent(new Event('change'));
   }
   vzBanner(r, texto);
+  if (r.autoSave) vzAutoSave(r);
+}
+
+/* Salvar por fala: só salva sozinho se o tipo foi entendido e nada obrigatório ficou vazio */
+function vzAutoSave(r) {
+  const form = $('#modalForm'), msg = $('#vzMsg');
+  const warn = (t) => { if (msg) { msg.textContent = t; msg.classList.add('warn'); } const b = $('.vz-banner'); if (b) b.focus(); };
+  if (r.type === 'nota') return warn(vt('Não salvei sozinho porque não entendi o tipo de registro. Confira e toque em Salvar.'));
+  const missing = [...form.querySelectorAll('#modalBody :invalid')].filter((e) => e.name)
+    .map((e) => (form.querySelector(`label[for="${e.id}"]`)?.textContent || e.name).trim());
+  if (missing.length) return warn(`${vt('Não salvei sozinho: falta preencher')} ${[...new Set(missing)].join(', ')}. ${vt('Complete e toque em Salvar.')}`);
+  if (msg) msg.textContent = vt('Salvando…');
+  const summary = vzSummary(r);
+  form.requestSubmit();
+  // o salvar do app é assíncrono: quando a janela fecha, deu certo; se continuar aberta, o app recusou (e já avisou o motivo)
+  let n = 0;
+  const check = () => {
+    if (!modal.open || !$('#vzMsg')) { toast(`🎤 ${vt('Salvo por voz:')} ${summary}`); return; }
+    if (++n < 15) return setTimeout(check, 200);
+    warn(vt('Não consegui salvar sozinho. Confira os campos e toque em Salvar.'));
+  };
+  setTimeout(check, 200);
 }
 
 function vzBanner(r, texto) {
@@ -496,7 +540,7 @@ function vzBanner(r, texto) {
   el.setAttribute('role', 'status');
   el.innerHTML = `<div><b>🎤 ${esc(vt('Entendi:'))}</b> ${esc(vzSummary(r))}</div>
     <div class="small muted">${esc(vt('Você disse:'))} “${esc(texto)}”</div>
-    <div class="small">${esc(vt(r.type === 'nota' ? 'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.' : 'Confira os campos e toque em Salvar.'))}</div>
+    <div class="small" id="vzMsg">${esc(vt(r.type === 'nota' ? 'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.' : 'Confira os campos e toque em Salvar.'))}</div>
     <button type="button" class="btn sm" id="vzAgain">${VZ_MIC} ${esc(vt('Falar de novo'))}</button>`;
   body.prepend(el);
   $('#vzAgain').onclick = () => { modal.close(); openVoz({ petId: r.petIds.length === 1 ? r.petIds[0] : null }); };
