@@ -6,67 +6,21 @@
    coloque o idioma em LANGS abaixo e o arquivo em sw.js (FILES). */
 (function () {
   // [código, nome no próprio idioma, locale padrão para datas/números, pronto?]
+  // Só português e inglês por enquanto (decisão de 20/12/2026). Os outros 42 idiomas estão em
+  // i18n-guardados/ (fora do app); para reativar um, ver i18n-guardados/LEIA-ME.md.
   const LANGS = [
     ['pt-BR', 'Português (Brasil)', 'pt-BR'],
     ['en', 'English', 'en-US'],
-    ['es', 'Español', 'es-ES'],
-    ['id', 'Bahasa Indonesia', 'id-ID'],
-    ['ms', 'Bahasa Melayu', 'ms-MY'],
-    ['jv', 'Basa Jawa', 'jv-ID'],
-    ['su', 'Basa Sunda', 'su-ID'],
-    ['de', 'Deutsch', 'de-DE'],
-    ['fil', 'Filipino', 'fil-PH'],
-    ['fr', 'Français', 'fr-FR'],
-    ['it', 'Italiano', 'it-IT'],
-    ['sw', 'Kiswahili', 'sw-KE'],
-    ['nl', 'Nederlands', 'nl-NL'],
-    ['pl', 'Polski', 'pl-PL'],
-    ['pt-PT', 'Português (Portugal)', 'pt-PT'],
-    ['vi', 'Tiếng Việt', 'vi-VN'],
-    ['tr', 'Türkçe', 'tr-TR'],
-    ['ru', 'Русский', 'ru-RU'],
-    ['uk', 'Українська', 'uk-UA'],
-    ['he', 'עברית', 'he-IL'],
-    ['ur', 'اردو', 'ur-PK'],
-    ['ar', 'العربية', 'ar-EG'],
-    ['ps', 'پښتو', 'ps-AF'],
-    ['fa', 'فارسی', 'fa-IR'],
-    ['am', 'አማርኛ', 'am-ET'],
-    ['ne', 'नेपाली', 'ne-NP'],
-    ['mr', 'मराठी', 'mr-IN'],
-    ['hi', 'हिन्दी', 'hi-IN'],
-    ['bn', 'বাংলা', 'bn-BD'],
-    ['pa', 'ਪੰਜਾਬੀ', 'pa-IN'],
-    ['gu', 'ગુજરાતી', 'gu-IN'],
-    ['ta', 'தமிழ்', 'ta-IN'],
-    ['te', 'తెలుగు', 'te-IN'],
-    ['kn', 'ಕನ್ನಡ', 'kn-IN'],
-    ['ml', 'മലയാളം', 'ml-IN'],
-    ['si', 'සිංහල', 'si-LK'],
-    ['th', 'ไทย', 'th-TH'],
-    ['lo', 'ລາວ', 'lo-LA'],
-    ['my', 'မြန်မာ', 'my-MM'],
-    ['km', 'ខ្មែរ', 'km-KH'],
-    ['ko', '한국어', 'ko-KR'],
-    ['ja', '日本語', 'ja-JP'],
-    ['zh-Hans', '简体中文', 'zh-CN'],
-    ['zh-Hant', '繁體中文', 'zh-TW'],
   ];
-  const RTL = ['ar', 'he', 'fa', 'ur', 'ps'];
+  const RTL = ['ar', 'he', 'fa', 'ur', 'ps']; // pronto para quando voltarem idiomas da direita para a esquerda
   const KEY = 'mp-lang', CUR_KEY = 'mp-currency';
   const codes = LANGS.map((l) => l[0]);
   const base = (c) => String(c || '').toLowerCase().split('-')[0];
 
   function detect() {
     const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'pt-BR']);
-    // nomes antigos/alternativos que o celular pode usar
-    const ALIAS = { iw: 'he', in: 'id', ji: 'yi', tl: 'fil', no: 'nb', nn: 'nb', mo: 'ro', 'pt-ao': 'pt-PT', 'pt-mz': 'pt-PT', 'pt-cv': 'pt-PT', 'pt-gw': 'pt-PT', 'pt-st': 'pt-PT', 'pt-tl': 'pt-PT' };
-    for (let n of list) {
-      n = String(n);
-      const low = n.toLowerCase();
-      if (base(n) === 'zh') return /tw|hk|mo|hant/.test(low) ? 'zh-Hant' : 'zh-Hans';
-      if (base(n) === 'pt') return low === 'pt-br' || low === 'pt' ? 'pt-BR' : (ALIAS[low] || (low.startsWith('pt-pt') ? 'pt-PT' : 'pt-BR'));
-      n = ALIAS[low] || ALIAS[base(n)] || n;
+    for (const n of list) {
+      if (base(n) === 'pt') return 'pt-BR'; // qualquer português (Portugal, Angola...) usa o do Brasil
       const exact = codes.find((c) => c.toLowerCase() === String(n).toLowerCase());
       if (exact) return exact;
       const b = codes.find((c) => base(c) === base(n));
@@ -266,7 +220,6 @@
       <label class="small" for="i18nCur" style="margin:0"><b>Moeda</b></label>
       <select id="i18nCur" data-noi18n style="width:100%">${cur.map((c) => `<option value="${c}" ${c === currency ? 'selected' : ''}>${cname(c)}</option>`).join('')}</select>
       <p class="small muted" style="margin:0">Trocar a moeda não converte valores já salvos, só muda o símbolo.</p>
-      ${['pt-BR', 'en', 'es'].includes(lang) ? '' : '<p class="small muted" style="margin:0"><b>Tradução automática</b></p>'}
       <p class="small muted" style="margin:0">Traduções feitas com cuidado, mas ainda sem revisão de um falante nativo. Achou algo estranho? Conte pelo "Fale conosco".</p>
     </div>`;
   }
