@@ -2164,9 +2164,8 @@ Object.assign(window.I18N_DICT['en'], {
 "Escuta desligada": "Listening turned off"
 });
 
-/* Frase fofa no dia do aniversário (v81). As frases em si ficam em aniversario-frases.js, já com o inglês */
+/* Parabéns do app no dia do aniversário (v82). A mensagem em si fica em celebrar.js (bdayCongrats), já com o inglês */
 Object.assign(window.I18N_DICT['en'], {
-"Outra frase": "Another message",
-"Hoje tem aniversário": "Birthday today",
-"Hoje é dia de festa para {0}! Abra o app para ver a mensagem e o cartão de aniversário": "It's party day for {0}! Open the app to see the birthday message and card"
+"O app avisa antes do aniversário e, no dia, dá os parabéns ao seu pet": "The app reminds you before the birthday and, on the day, wishes your pet a happy birthday",
+"Abra o app para ver a mensagem de parabéns": "Open the app to see the birthday message"
 });

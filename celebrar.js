@@ -2,7 +2,8 @@
    Momentos para celebrar (v75)
    - Cartão do pet: imagem bonita (foto, idade, dias juntos) para postar ou mandar.
    - Retrospectiva do ano: passeios, peso, marcos, cuidados e gastos de um ano.
-   - Lembrete de aniversário: aviso antes do dia, cartão e mensagem prontos,
+   - Lembrete de aniversário: aviso antes do dia e, no dia, uma mensagem de parabéns
+     do app para o pet (só dentro do app, sem compartilhar; decisão de 20/12/2026),
      e opção de pôr os aniversários no calendário do celular (toca com o app fechado).
    Tudo usa só os dados guardados neste aparelho. Nada é enviado para servidor.
    Textos montados no código passam por t()/tr() para a tradução (i18n.js).
@@ -21,10 +22,6 @@ async function shareImage(canvas, fileName, title, text) {
   } catch (e) { if (e.name === 'AbortError') return; }
   download(fileName, blob);
   toast(T_('Imagem salva. Agora é só postar!'));
-}
-async function shareText(text) {
-  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(text); toast(T_('Mensagem copiada')); } catch { toast(T_('Não deu para copiar. Selecione o texto e copie.')); }
 }
 
 /* ---------- desenho ---------- */
@@ -56,15 +53,6 @@ function paw(g, x, y, s, color, alpha = 0.18) {
   g.beginPath(); g.ellipse(x, y + s * 0.35, s * 0.42, s * 0.34, 0, 0, Math.PI * 2); g.fill();
   [[-0.42, -0.12], [-0.15, -0.38], [0.15, -0.38], [0.42, -0.12]].forEach(([dx, dy]) => { g.beginPath(); g.ellipse(x + dx * s, y + dy * s, s * 0.14, s * 0.18, 0, 0, Math.PI * 2); g.fill(); });
   g.restore();
-}
-function confetti(g, W, H, colors, n = 70) {
-  let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  for (let i = 0; i < n; i++) {
-    g.save(); g.fillStyle = colors[i % colors.length]; g.globalAlpha = 0.75;
-    g.translate(rnd() * W, rnd() * H * 0.42); g.rotate(rnd() * Math.PI);
-    if (i % 3) g.fillRect(-9, -4, 18, 8); else { g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill(); }
-    g.restore();
-  }
 }
 async function drawPhoto(g, p, src, x, y, w, h, r, ring, bg) {
   g.save(); g.fillStyle = ring; g.beginPath(); g.roundRect(x - 14, y - 14, w + 28, h + 28, r + 14); g.fill(); g.restore();
@@ -102,12 +90,8 @@ async function petCardCanvas(p, o) {
   const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, bg); grad.addColorStop(1, mid);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
   [[90, 120, 90], [980, 260, 70], [60, 760, 60], [1010, 900, 100], [150, 1240, 70], [930, 1260, 60]].forEach(([x, y, s]) => paw(g, x, y, s, ink));
-  if (o.bday) confetti(g, W, H, [ink, '#f7b8cf', '#ffd166', '#a9e0c6', '#b3d3f5']);
   let y = 70;
-  if (o.bday) {
-    g.fillStyle = ink; cFont(g, 900, 76); cCenter(g, T_('Feliz aniversário!'), W / 2, y + 70, W - 120); y += 110;
-  }
-  const ph = o.bday ? 540 : 720, px = (W - ph) / 2;
+  const ph = 720, px = (W - ph) / 2;
   await drawPhoto(g, p, o.photo || p.photo, px, y + 20, ph, ph, 60, '#ffffff', mid);
   y += 20 + ph + 110;
   g.fillStyle = '#3b2f45'; cFont(g, 900, 104); cCenter(g, p.name, W / 2, y, W - 120);
@@ -118,7 +102,7 @@ async function petCardCanvas(p, o) {
   if (phrase) { g.fillStyle = ink; cFont(g, 800, 42); y = cWrap(g, phrase, W / 2, y + 6, W - 180, 52, 2) + 8; }
   // números
   const stats = [];
-  if (o.showAge && p.birth) stats.push(o.bday ? [String(o.years), o.years === 1 ? T_('ano hoje') : T_('anos hoje')] : [TR_(age(p.birth)), T_('de idade')]);
+  if (o.showAge && p.birth) stats.push([TR_(age(p.birth)), T_('de idade')]);
   const dj = daysTogether(p);
   if (o.showDays && dj != null) stats.push([dj.toLocaleString(LOC()), dj === 1 ? T_('dia juntos') : T_('dias juntos')]);
   if (stats.length) {
@@ -135,18 +119,11 @@ async function petCardCanvas(p, o) {
   await drawBrand(g, W, H - 44, '#5b4e66');
   return c;
 }
-function defaultPhrase(p, bday, years) {
-  if (bday) return typeof bdayPhrase === 'function' ? bdayPhrase(p, years) : T_(isFem(p) ? 'Hoje a {0} faz {1}! 🎉' : 'Hoje o {0} faz {1}! 🎉', p.name, yearsTxt(years));
-  return T_('Meu amor de quatro patas');
-}
-function renderCartao(id, mode) {
+function renderCartao(id) {
   const p = petById(id); if (!p) return false;
-  const bday = mode === 'aniversario';
-  const nb = nextBirthday(p);
-  const years = nb ? (nb.inDays === 0 ? nb.years : nb.years) : 0;
-  setChrome(bday ? 'Cartão de aniversário' : 'Cartão do pet', 'pet/' + id);
+  setChrome('Cartão do pet', 'pet/' + id);
   const s = state.settings.card || (state.settings.card = {});
-  const o = { theme: s.theme || 'rosa', showAge: s.showAge !== false, showDays: s.showDays !== false, phrase: defaultPhrase(p, bday, years), bday, years, photo: null };
+  const o = { theme: s.theme || 'rosa', showAge: s.showAge !== false, showDays: s.showDays !== false, phrase: T_('Meu amor de quatro patas'), photo: null };
   const dj = daysTogether(p);
   view.innerHTML = `<p class="muted small">Uma imagem bonita para postar no Instagram, mandar no WhatsApp ou guardar. Tudo é feito no seu celular.</p>
     <div class="card stack">
@@ -154,13 +131,12 @@ function renderCartao(id, mode) {
       <label class="btn sm" style="align-self:flex-start">📷 ${p.photo ? 'Usar outra foto' : 'Escolher foto'}<input type="file" accept="image/*" id="ccPhoto" hidden></label>
       <div><div class="small" style="margin-bottom:6px"><b>Cor do cartão</b></div>
         <div class="chips" role="group" aria-label="Cor do cartão">${CARD_THEMES.map(([k, l, , m]) => `<button type="button" class="chip cc-theme ${k === o.theme ? 'active' : ''}" data-cct="${k}" aria-pressed="${k === o.theme}"><span class="cc-dot" style="background:${m}" aria-hidden="true"></span>${l}</button>`).join('')}</div></div>
-      <div class="field"><label for="ccPhrase">Frase (opcional)</label><input type="text" id="ccPhrase" maxlength="90" value="${esc(o.phrase)}" data-noi18n>${bday ? `<button type="button" class="btn sm" id="ccNext" style="margin-top:6px">🔄 Outra frase</button>` : ''}</div>
+      <div class="field"><label for="ccPhrase">Frase (opcional)</label><input type="text" id="ccPhrase" maxlength="70" value="${esc(o.phrase)}"></div>
       <label class="check" style="margin:0"><input type="checkbox" id="ccAge" ${o.showAge ? 'checked' : ''} ${p.birth ? '' : 'disabled'}> Mostrar a idade${p.birth ? '' : ' (coloque a data de nascimento em Editar)'}</label>
       <label class="check" style="margin:0"><input type="checkbox" id="ccDays" ${o.showDays ? 'checked' : ''} ${dj != null ? '' : 'disabled'}> Mostrar os dias juntos${dj != null ? '' : ' (coloque a data em que chegou em casa em Editar)'}</label>
     </div>
     <div id="ccOut" aria-live="polite"></div>
-    <div class="quick" style="margin-top:12px"><button class="btn primary" id="ccShare">📤 Compartilhar</button><button class="btn" id="ccSave">⬇️ Salvar imagem</button></div>
-    ${bday ? `<button class="btn" id="ccMsg" style="width:100%;margin-top:4px">💬 Mensagem de aniversário pronta</button>` : ''}`;
+    <div class="quick" style="margin-top:12px"><button class="btn primary" id="ccShare">📤 Compartilhar</button><button class="btn" id="ccSave">⬇️ Salvar imagem</button></div>`;
   let canvas = null, busy = 0;
   const draw = async () => {
     const my = ++busy; await document.fonts?.ready;
@@ -173,16 +149,13 @@ function renderCartao(id, mode) {
     view.querySelectorAll('[data-cct]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
     draw();
   }));
-  let shift = 0;
-  if ($('#ccNext')) $('#ccNext').onclick = () => { shift++; o.phrase = $('#ccPhrase').value = bdayPhrase(p, years, shift); draw(); };
   let tmr; $('#ccPhrase').oninput = (e) => { o.phrase = e.target.value; clearTimeout(tmr); tmr = setTimeout(draw, 350); };
   $('#ccAge').onchange = (e) => { o.showAge = s.showAge = e.target.checked; save(); draw(); };
   $('#ccDays').onchange = (e) => { o.showDays = s.showDays = e.target.checked; save(); draw(); };
   $('#ccPhoto').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; o.photo = await resizeImage(f, 1400, 0.88); draw(); };
-  const fname = () => `${bday ? 'aniversario' : 'cartao'}-${slug(p.name)}.jpg`;
-  $('#ccShare').onclick = async () => { if (!canvas) await draw(); shareImage(canvas, fname(), p.name, bday ? bdayMessage(p, years) : ''); };
+  const fname = () => `cartao-${slug(p.name)}.jpg`;
+  $('#ccShare').onclick = async () => { if (!canvas) await draw(); shareImage(canvas, fname(), p.name, ''); };
   $('#ccSave').onclick = async () => { if (!canvas) await draw(); canvas.toBlob((b) => { download(fname(), b); toast(T_('Imagem salva')); }, 'image/jpeg', 0.92); };
-  if ($('#ccMsg')) $('#ccMsg').onclick = () => openBdayMessage(p, years);
   draw();
 }
 
@@ -192,23 +165,17 @@ function birthdaysSoon(maxDays) {
   return state.pets.map((p) => ({ p, b: nextBirthday(p) })).filter((x) => x.b && x.b.years >= 1 && x.b.inDays <= maxDays)
     .sort((a, b) => a.b.inDays - b.b.inDays);
 }
-function bdayMessage(p, years) {
-  const fofa = typeof bdayPhrase === 'function' ? bdayPhrase(p, years) + '\n\n' : '';
-  return fofa + '🎂 ' + T_(isFem(p) ? 'Hoje é aniversário da {0}! Ela está fazendo {1}. Obrigado por cada dia ao meu lado, te amo' : 'Hoje é aniversário do {0}! Ele está fazendo {1}. Obrigado por cada dia ao meu lado, te amo', p.name, yearsTxt(years)) + '! 🐾🎉';
+/* Mensagem de parabéns do app para o pet, no dia (uma só, em pt-BR e inglês). Usa o 1º apelido, se tiver. */
+function bdayCallName(p) {
+  const n = String(p.nick || '').split(',').map((x) => x.trim()).filter(Boolean)[0];
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : p.name;
 }
-function openBdayMessage(p, years) {
-  const msg = bdayMessage(p, years);
-  openModal({ title: T_('Mensagem pronta'),
-    body: `<p class="small muted" style="margin-top:0">Pode mudar o texto antes de mandar.</p><textarea id="bdMsg" rows="5" style="width:100%">${esc(msg)}</textarea>
-      <div class="row" style="margin-top:10px"><button type="button" class="btn primary" id="bdShare">📤 Compartilhar</button>
-      <a class="btn" id="bdWa" target="_blank" rel="noopener">💬 WhatsApp</a><button type="button" class="btn" id="bdCopy">📋 Copiar</button></div>`,
-    onOpen: () => {
-      const val = () => $('#bdMsg').value;
-      const upd = () => ($('#bdWa').href = 'https://wa.me/?text=' + encodeURIComponent(val()));
-      upd(); $('#bdMsg').oninput = upd;
-      $('#bdShare').onclick = () => shareText(val());
-      $('#bdCopy').onclick = async () => { try { await navigator.clipboard.writeText(val()); toast(T_('Mensagem copiada')); } catch { $('#bdMsg').select(); } };
-    } });
+function bdayCongrats(p, years) {
+  const en = String(document.documentElement.lang || '').toLowerCase().startsWith('en');
+  const app = typeof APP_NAME === 'string' ? APP_NAME : 'Meus Pets', c = bdayCallName(p);
+  return en
+    ? `Happy birthday, ${c}! 🎂 ${years} ${years === 1 ? 'year' : 'years'} of so much love. All of us at ${app} wish you lots of health, cuddles and treats! 🐾`
+    : `Feliz aniversário, ${c}! 🎂 ${years === 1 ? '1 aninho' : years + ' anos'} de muito amor. Nós do ${app} desejamos muita saúde, carinho e petiscos! 🐾`;
 }
 function bdayHomeHTML() {
   const cfg = bdayCfg(); if (!cfg.on) return '';
@@ -217,20 +184,16 @@ function bdayHomeHTML() {
     const today0 = b.inDays === 0;
     const head = today0 ? T_('Hoje é aniversário de {0}!', p.name) : T_('{0} faz {1}', p.name, yearsTxt(b.years)) + ' ' + TR_(relDays(b.date));
     return `<div class="card party bday-card" role="group" aria-label="${esc(head)}"><div class="bday-t"><span aria-hidden="true">${today0 ? '🎉' : '🎂'}</span> <b>${esc(head)}</b>${today0 ? ` <span>${esc(yearsTxt(b.years))}</span>` : ` <span class="small">(${fmtD(b.date)})</span>`}</div>
-      ${today0 && typeof bdayPhrase === 'function' ? `<p class="bday-frase" data-noi18n>${esc(bdayPhrase(p, b.years))}</p>` : ''}
-      <div class="row bday-btns"><button class="btn sm primary" data-bdcard="${p.id}">🖼️ ${today0 ? 'Cartão de aniversário' : 'Preparar cartão'}</button><button class="btn sm" data-bdmsg="${p.id}">💬 Mensagem pronta</button></div></div>`;
+      ${today0 ? `<p class="bday-frase" data-noi18n>${esc(bdayCongrats(p, b.years))}</p>` : ''}</div>`;
   }).join('');
 }
-function bindBday(root) {
-  root.querySelectorAll('[data-bdcard]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); go('cartao/' + b.dataset.bdcard + '/aniversario'); }));
-  root.querySelectorAll('[data-bdmsg]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const p = petById(b.dataset.bdmsg); openBdayMessage(p, nextBirthday(p).years); }));
-}
+function bindBday() {} // o cartão de aniversário não tem mais botões (20/12/2026)
 /* no dia: aviso com a mensagem fofa (uma vez por dia; notificação se os avisos estiverem permitidos) */
 async function bdayTodayNudge() {
   if (!bdayCfg().on || state.settings.lastBdayToday === today()) return;
   const list = birthdaysSoon(0).filter((x) => x.b.inDays === 0); if (!list.length) return;
   state.settings.lastBdayToday = today(); await save();
-  const fr = list.map(({ p, b }) => (typeof bdayPhrase === 'function' ? bdayPhrase(p, b.years) : T_('{0} faz {1}', p.name, yearsTxt(b.years))));
+  const fr = list.map(({ p, b }) => bdayCongrats(p, b.years));
   toast('🎂 ' + fr[0]);
   if ('Notification' in window && Notification.permission === 'granted') {
     const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
@@ -265,7 +228,7 @@ function bdayICS() {
     const start = (p.birth.slice(5) === '02-29' ? p.birth.slice(0, 4) + '-02-28' : p.birth).replace(/-/g, '');
     const title = T_('🎂 Aniversário de {0}', p.name);
     L.push('BEGIN:VEVENT', `UID:aniversario-${p.id}@meus-pets`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${start}`, 'RRULE:FREQ=YEARLY', `SUMMARY:${icsEsc(title)}`, 'TRANSP:TRANSPARENT',
-      `DESCRIPTION:${icsEsc(T_('Hoje é dia de festa para {0}! Abra o app para ver a mensagem e o cartão de aniversário.', bdayCallName(p)))}`,
+      `DESCRIPTION:${icsEsc(T_('Abra o app para ver a mensagem de parabéns.'))}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(title)}`, 'TRIGGER:PT9H', 'END:VALARM');
     if (d > 0) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(title)}`, `TRIGGER:-PT${d * 24 - 9}H`, 'END:VALARM');
     L.push('END:VEVENT');
@@ -277,7 +240,7 @@ function bdayICS() {
 function bdaySettingsHTML() {
   const c = bdayCfg();
   return `<div class="card stack" id="bdSet" style="margin-top:10px"><b>🎂 Aniversário dos pets</b>
-    <p class="small muted" style="margin:0">O app avisa antes do aniversário e no dia, com cartão e mensagem prontos para compartilhar.</p>
+    <p class="small muted" style="margin:0">O app avisa antes do aniversário e, no dia, dá os parabéns ao seu pet.</p>
     <div class="row" style="align-items:center"><label class="check" style="margin:0"><input type="checkbox" id="bdOn" ${c.on ? 'checked' : ''}> Lembrar</label>
       <select id="bdDays" style="width:auto" aria-label="Quantos dias antes">${[[0, 'só no dia'], [1, '1 dia antes'], [3, '3 dias antes'], [7, '7 dias antes']].map(([v, l]) => `<option value="${v}" ${c.days === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="row"><button class="btn" id="bdIcs">📲 Aniversários no calendário</button></div>
@@ -416,7 +379,7 @@ function retroHomeHTML() {
 }
 
 /* =================== Ligações com as telas existentes =================== */
-EXTRA_ROUTES.cartao = (id, mode) => renderCartao(id, mode);
+EXTRA_ROUTES.cartao = (id) => renderCartao(id);
 EXTRA_ROUTES.retro = (id, y) => renderRetro(id, y);
 if (typeof homeTopExtras === 'function') { const o = homeTopExtras; homeTopExtras = function () { return bdayHomeHTML() + retroHomeHTML() + o.apply(this, arguments); }; }
 if (typeof bindHomeExtras === 'function') { const o = bindHomeExtras; bindHomeExtras = function (root = view) {
@@ -429,6 +392,6 @@ if (typeof renderPet === 'function') { const o = renderPet; renderPet = function
   o.apply(this, arguments);
   const q = view.querySelector('.quick'); if (!q || $('#goCard')) return;
   q.insertAdjacentHTML('beforeend', `<button class="btn" id="goCard">🖼️ Cartão do pet</button><button class="btn" id="goRetro">🏆 Retrospectiva</button>`);
-  $('#goCard').onclick = () => { const b = nextBirthday(petById(id)); go('cartao/' + id + (b && b.inDays === 0 && b.years >= 1 ? '/aniversario' : '')); };
+  $('#goCard').onclick = () => { go('cartao/' + id); };
   $('#goRetro').onclick = () => go('retro/' + id);
 }; }
