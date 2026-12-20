@@ -2163,3 +2163,10 @@ Object.assign(window.I18N_DICT['en'], {
 "Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Shortcut: press and hold the app icon on the home screen and choose “Voz Pet”",
 "Escuta desligada": "Listening turned off"
 });
+
+/* Frase fofa no dia do aniversário (v81). As frases em si ficam em aniversario-frases.js, já com o inglês */
+Object.assign(window.I18N_DICT['en'], {
+"Outra frase": "Another message",
+"Hoje tem aniversário": "Birthday today",
+"Hoje é dia de festa para {0}! Abra o app para ver a mensagem e o cartão de aniversário": "It's party day for {0}! Open the app to see the birthday message and card"
+});

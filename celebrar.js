@@ -107,7 +107,7 @@ async function petCardCanvas(p, o) {
   if (o.bday) {
     g.fillStyle = ink; cFont(g, 900, 76); cCenter(g, T_('Feliz aniversário!'), W / 2, y + 70, W - 120); y += 110;
   }
-  const ph = o.bday ? 600 : 720, px = (W - ph) / 2;
+  const ph = o.bday ? 540 : 720, px = (W - ph) / 2;
   await drawPhoto(g, p, o.photo || p.photo, px, y + 20, ph, ph, 60, '#ffffff', mid);
   y += 20 + ph + 110;
   g.fillStyle = '#3b2f45'; cFont(g, 900, 104); cCenter(g, p.name, W / 2, y, W - 120);
@@ -136,7 +136,7 @@ async function petCardCanvas(p, o) {
   return c;
 }
 function defaultPhrase(p, bday, years) {
-  if (bday) return T_(isFem(p) ? 'Hoje a {0} faz {1}! 🎉' : 'Hoje o {0} faz {1}! 🎉', p.name, yearsTxt(years));
+  if (bday) return typeof bdayPhrase === 'function' ? bdayPhrase(p, years) : T_(isFem(p) ? 'Hoje a {0} faz {1}! 🎉' : 'Hoje o {0} faz {1}! 🎉', p.name, yearsTxt(years));
   return T_('Meu amor de quatro patas');
 }
 function renderCartao(id, mode) {
@@ -154,7 +154,7 @@ function renderCartao(id, mode) {
       <label class="btn sm" style="align-self:flex-start">📷 ${p.photo ? 'Usar outra foto' : 'Escolher foto'}<input type="file" accept="image/*" id="ccPhoto" hidden></label>
       <div><div class="small" style="margin-bottom:6px"><b>Cor do cartão</b></div>
         <div class="chips" role="group" aria-label="Cor do cartão">${CARD_THEMES.map(([k, l, , m]) => `<button type="button" class="chip cc-theme ${k === o.theme ? 'active' : ''}" data-cct="${k}" aria-pressed="${k === o.theme}"><span class="cc-dot" style="background:${m}" aria-hidden="true"></span>${l}</button>`).join('')}</div></div>
-      <div class="field"><label for="ccPhrase">Frase (opcional)</label><input type="text" id="ccPhrase" maxlength="70" value="${esc(o.phrase)}"></div>
+      <div class="field"><label for="ccPhrase">Frase (opcional)</label><input type="text" id="ccPhrase" maxlength="90" value="${esc(o.phrase)}" data-noi18n>${bday ? `<button type="button" class="btn sm" id="ccNext" style="margin-top:6px">🔄 Outra frase</button>` : ''}</div>
       <label class="check" style="margin:0"><input type="checkbox" id="ccAge" ${o.showAge ? 'checked' : ''} ${p.birth ? '' : 'disabled'}> Mostrar a idade${p.birth ? '' : ' (coloque a data de nascimento em Editar)'}</label>
       <label class="check" style="margin:0"><input type="checkbox" id="ccDays" ${o.showDays ? 'checked' : ''} ${dj != null ? '' : 'disabled'}> Mostrar os dias juntos${dj != null ? '' : ' (coloque a data em que chegou em casa em Editar)'}</label>
     </div>
@@ -173,6 +173,8 @@ function renderCartao(id, mode) {
     view.querySelectorAll('[data-cct]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
     draw();
   }));
+  let shift = 0;
+  if ($('#ccNext')) $('#ccNext').onclick = () => { shift++; o.phrase = $('#ccPhrase').value = bdayPhrase(p, years, shift); draw(); };
   let tmr; $('#ccPhrase').oninput = (e) => { o.phrase = e.target.value; clearTimeout(tmr); tmr = setTimeout(draw, 350); };
   $('#ccAge').onchange = (e) => { o.showAge = s.showAge = e.target.checked; save(); draw(); };
   $('#ccDays').onchange = (e) => { o.showDays = s.showDays = e.target.checked; save(); draw(); };
@@ -191,7 +193,8 @@ function birthdaysSoon(maxDays) {
     .sort((a, b) => a.b.inDays - b.b.inDays);
 }
 function bdayMessage(p, years) {
-  return '🎂 ' + T_(isFem(p) ? 'Hoje é aniversário da {0}! Ela está fazendo {1}. Obrigado por cada dia ao meu lado, te amo' : 'Hoje é aniversário do {0}! Ele está fazendo {1}. Obrigado por cada dia ao meu lado, te amo', p.name, yearsTxt(years)) + '! 🐾🎉';
+  const fofa = typeof bdayPhrase === 'function' ? bdayPhrase(p, years) + '\n\n' : '';
+  return fofa + '🎂 ' + T_(isFem(p) ? 'Hoje é aniversário da {0}! Ela está fazendo {1}. Obrigado por cada dia ao meu lado, te amo' : 'Hoje é aniversário do {0}! Ele está fazendo {1}. Obrigado por cada dia ao meu lado, te amo', p.name, yearsTxt(years)) + '! 🐾🎉';
 }
 function openBdayMessage(p, years) {
   const msg = bdayMessage(p, years);
@@ -214,6 +217,7 @@ function bdayHomeHTML() {
     const today0 = b.inDays === 0;
     const head = today0 ? T_('Hoje é aniversário de {0}!', p.name) : T_('{0} faz {1}', p.name, yearsTxt(b.years)) + ' ' + TR_(relDays(b.date));
     return `<div class="card party bday-card" role="group" aria-label="${esc(head)}"><div class="bday-t"><span aria-hidden="true">${today0 ? '🎉' : '🎂'}</span> <b>${esc(head)}</b>${today0 ? ` <span>${esc(yearsTxt(b.years))}</span>` : ` <span class="small">(${fmtD(b.date)})</span>`}</div>
+      ${today0 && typeof bdayPhrase === 'function' ? `<p class="bday-frase" data-noi18n>${esc(bdayPhrase(p, b.years))}</p>` : ''}
       <div class="row bday-btns"><button class="btn sm primary" data-bdcard="${p.id}">🖼️ ${today0 ? 'Cartão de aniversário' : 'Preparar cartão'}</button><button class="btn sm" data-bdmsg="${p.id}">💬 Mensagem pronta</button></div></div>`;
   }).join('');
 }
@@ -221,7 +225,23 @@ function bindBday(root) {
   root.querySelectorAll('[data-bdcard]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); go('cartao/' + b.dataset.bdcard + '/aniversario'); }));
   root.querySelectorAll('[data-bdmsg]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const p = petById(b.dataset.bdmsg); openBdayMessage(p, nextBirthday(p).years); }));
 }
-/* aviso dias antes (uma vez por dia; no dia, o aviso de "hoje" já sai pelos avisos do app) */
+/* no dia: aviso com a mensagem fofa (uma vez por dia; notificação se os avisos estiverem permitidos) */
+async function bdayTodayNudge() {
+  if (!bdayCfg().on || state.settings.lastBdayToday === today()) return;
+  const list = birthdaysSoon(0).filter((x) => x.b.inDays === 0); if (!list.length) return;
+  state.settings.lastBdayToday = today(); await save();
+  const fr = list.map(({ p, b }) => (typeof bdayPhrase === 'function' ? bdayPhrase(p, b.years) : T_('{0} faz {1}', p.name, yearsTxt(b.years))));
+  toast('🎂 ' + fr[0]);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
+    const title = list.length === 1 ? T_('🎉 Hoje é aniversário de {0}!', list[0].p.name) : T_('🎉 Hoje tem aniversário!');
+    const opts = { body: fr.join('\n'), icon: 'icon-192.png', badge: 'icon-192.png', tag: 'meus-pets-aniversario-hoje', data: { url: './#home' } };
+    try { reg ? reg.showNotification(title, opts) : new Notification(title, opts); } catch {}
+  }
+}
+setTimeout(bdayTodayNudge, 3000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && setTimeout(bdayTodayNudge, 1500));
+/* aviso dias antes (uma vez por dia) */
 async function bdayNudge() {
   const cfg = bdayCfg(); if (!cfg.on || !cfg.days || state.settings.lastBdayNudge === today()) return;
   const soon = birthdaysSoon(cfg.days).filter((x) => x.b.inDays > 0); if (!soon.length) return;
@@ -245,7 +265,7 @@ function bdayICS() {
     const start = (p.birth.slice(5) === '02-29' ? p.birth.slice(0, 4) + '-02-28' : p.birth).replace(/-/g, '');
     const title = T_('🎂 Aniversário de {0}', p.name);
     L.push('BEGIN:VEVENT', `UID:aniversario-${p.id}@meus-pets`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${start}`, 'RRULE:FREQ=YEARLY', `SUMMARY:${icsEsc(title)}`, 'TRANSP:TRANSPARENT',
-      `DESCRIPTION:${icsEsc(T_('Abra o app para fazer o cartão de aniversário.'))}`,
+      `DESCRIPTION:${icsEsc(T_('Hoje é dia de festa para {0}! Abra o app para ver a mensagem e o cartão de aniversário.', bdayCallName(p)))}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(title)}`, 'TRIGGER:PT9H', 'END:VALARM');
     if (d > 0) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(title)}`, `TRIGGER:-PT${d * 24 - 9}H`, 'END:VALARM');
     L.push('END:VEVENT');
