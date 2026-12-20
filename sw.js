@@ -1,6 +1,6 @@
 // Cache para funcionar offline. Mude a versão ao publicar uma atualização.
-const CACHE = 'meus-pets-v71';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'extras.js', 'icons.js', 'qrcode.js', 'auth.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-splash-512.png', 'icon-maskable-512.png', 'logo-topo.png', 'inicial.json'];
+const CACHE = 'meus-pets-v75';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'extras.js', 'icons.js', 'qrcode.js', 'auth.js', 'voz.js', 'voz.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-splash-512.png', 'icon-maskable-512.png', 'logo-topo.png', 'inicial.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

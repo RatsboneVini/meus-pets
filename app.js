@@ -1820,6 +1820,7 @@ function openPetForm(pet) {
   const body = `
     <div class="row" style="margin-bottom:12px">${avatarHTML(p, 'lg')}<label class="btn sm">📷 Foto<input type="file" name="photo" accept="image/*" hidden id="petPhoto"></label></div>
     ${fieldHTML({ k: 'name', label: 'Nome', t: 'text', req: true }, p.name)}
+    ${fieldHTML({ k: 'nick', label: 'Apelidos (opcional, separados por vírgula)', t: 'text', ph: 'ex: mamãe, malmal. Ajuda o registro por voz' }, p.nick)}
     <div class="field-row">${fieldHTML({ k: 'species', label: 'Espécie', t: 'select', opts: speciesOpts(p.species), req: true }, p.species)}
     ${fieldHTML({ k: 'breed', label: 'Raça', t: 'text', ph: 'ex: SRD, Shih Tzu' }, p.breed)}</div>
     <div id="spOtherRow" hidden>${fieldHTML({ k: 'speciesOther', label: 'Qual espécie?', t: 'text', ph: 'ex: furão, porco, cabra' }, '')}</div>
@@ -1862,7 +1863,7 @@ function openPetForm(pet) {
       };
     },
     onSave: async (fd) => {
-      const data = Object.fromEntries(['name', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
+      const data = Object.fromEntries(['name', 'nick', 'species', 'breed', 'sex', 'birth', 'adopted', 'color', 'chip', 'vet', 'vetPhone', 'notes', 'neuterDate', 'blood', 'idealWeight'].map((k) => [k, (fd.get(k) || '').trim()]));
       data.neutered = fd.get('neutered') === 'on';
       data.diabetic = fd.get('diabetic') === 'on';
       const plan = Object.fromEntries(['Op', 'Name', 'Card', 'Holder', 'Start', 'Grace', 'Valid', 'Phone', 'Price', 'Notes'].map((k) => [k.toLowerCase(), (fd.get('plan' + k) || '').trim()]));
@@ -2214,7 +2215,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v71';
+const APP_VER = 'v75';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }

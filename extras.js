@@ -1880,7 +1880,7 @@ setInterval(updateTimerPill, 1000); setTimeout(updateTimerPill, 500);
   homeHealthHTML = (id) => origHH(id).replace(/<\/div>\s*$/, actCardHTML(id) + '</div>');
   bindHomeHealth = (root, id) => { origBHH(root, id); root.querySelectorAll('[data-timer]').forEach((b) => (b.onclick = () => openTimer(b.dataset.timer))); }; }
 { const origOpen = openRecordForm; openRecordForm = function (rec) {
-  if (rec.type === 'atividade' && !rec.id) {
+  if (rec.type === 'atividade' && !rec.id && !window.vzNoTimerAsk) {
     if (actTimer()) return openTimer(rec.petId);
     return appConfirm('Quer marcar o tempo agora com o cronômetro, ou digitar quanto tempo durou?', { title: '⏱️ Atividade', ok: '⏱️ Usar cronômetro', cancel: '✏️ Digitar o tempo' }).then((y) => (y ? openTimer(rec.petId) : origOpen(rec)));
   }
