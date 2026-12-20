@@ -2156,3 +2156,11 @@ Object.assign(window.I18N_DICT['en'], {
 "Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Shortcut: press and hold the app icon on the home screen and choose “Voz Pet”",
 "Escuta desligada": "Listening turned off"
 });
+
+/* Registro por voz: correções do v81 */
+Object.assign(window.I18N_DICT['en'], {
+"Ouvi “salvar dados”": "I heard “save data”",
+"Sem internet: o reconhecimento de voz precisa de conexão": "No internet: voice recognition needs a connection",
+"Ouvi": "Heard",
+"Para salvar sem tocar, termine a frase com “{0}”": "To save hands-free, end the sentence with “{0}”"
+});

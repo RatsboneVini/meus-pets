@@ -24,7 +24,11 @@ html[data-calm] .vz-mic.on { animation: none; }
 .vz-pill { position: fixed; left: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 6px;
   background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px 6px 8px; font-size: .8rem; font-weight: 700;
   box-shadow: var(--shadow); cursor: pointer; max-width: calc(100% - 100px); }
-.vz-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-pill span, .vz-pill small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-pill .vz-pill-tx { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.vz-pill small { font-weight: 500; color: var(--muted); font-size: .72rem; }
+.vz-pill.err { border-color: var(--bad); color: var(--bad); }
+.vz-pill.err span { white-space: normal; }
 .vz-pill .phi { width: 18px; height: 18px; color: var(--muted); flex: none; }
 .vz-pill.live .phi { color: var(--bad); animation: vzBlink 1.6s infinite; }
 @keyframes vzBlink { 50% { opacity: .35; } }

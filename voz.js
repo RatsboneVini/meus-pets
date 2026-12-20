@@ -183,18 +183,40 @@ function vzPhrase(kind) {
   return (f[kind] || [])[0] || '';
 }
 const vzFold = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+// palavras de "cortesia" que o reconhecimento costuma pegar depois do comando
+const VZ_SAVE_TAIL = /(?:[\s,.;:!?]+(?:por favor|pfv|obrigad[oa]|valeu|ok|okay|pronto|ta|tá|please|thanks|thank you|now|agora))+$/i;
+// formas soltas que o Android/iPhone escrevem para "salvar dados" / "save data"
+const VZ_SAVE_FUZZY = [
+  /(?:^|[\s,.;:!?])((?:pode |por favor |agora )?(?:salv|salb|sav|grav|guard)\w*(?: (?:os|o|meus|as|the|my|all))? (?:dad|dat|dads)\w*)$/i,
+  /(?:^|[\s,.;:!?])((?:pode |agora |e )?(?:salvar|salva|salve|gravar|save|safe))$/i,
+];
 function vzSaveCmd(texto) {
   let t = String(texto || '').trim().normalize('NFC');
-  const core = t.replace(/[\s.,;:!?。！？、…-]+$/u, '');
-  const f = vzFold(core);
-  for (const w of VZ_SAVE_WORDS.map(vzFold).sort((a, b) => b.length - a.length)) {
-    if (!f.endsWith(w)) continue;
-    const before = f.slice(0, f.length - w.length);
-    if (before && !/[\s,.;:!?、。，-]$/u.test(before) && /[a-z\u00c0-\u024f\u0400-\u04ff]$/i.test(before)) continue; // "xsalvar dados" não conta
-    // tira o comando (e um "e"/"and"/"y"/"então" antes dele)
-    let rest = core.slice(0, core.length - (f.length - before.length)).replace(/[\s,.;:!?、。，-]+$/u, '');
+  let core = t.replace(/[\s.,;:!?。！？、…-]+$/u, '');
+  // tira "por favor", "ok"… depois do comando
+  const tail = vzFold(core).match(VZ_SAVE_TAIL);
+  const coreNoTail = tail ? core.slice(0, core.length - tail[0].length) : core;
+  const cut = (c, n) => {
+    let rest = c.slice(0, c.length - n).replace(/[\s,.;:!?、。，-]+$/u, '');
     rest = rest.replace(/\s+(e|and|y|then|então|entao|et|und|i)$/i, '');
     return { text: rest.trim(), save: true };
+  };
+  for (const c of tail ? [core, coreNoTail] : [core]) {
+    const f = vzFold(c);
+    for (const w of VZ_SAVE_WORDS.map(vzFold).sort((x, y) => y.length - x.length)) {
+      if (!f.endsWith(w)) continue;
+      const before = f.slice(0, f.length - w.length);
+      if (before && !/[\s,.;:!?、。，-]$/u.test(before) && /[a-z\u00c0-\u024f\u0400-\u04ff]$/i.test(before)) continue; // "xsalvar dados" não conta
+      return cut(c, f.length - before.length);
+    }
+    // variações que o reconhecimento de voz escreve (salva os dados, salvar dado, salvar…)
+    if (/^(pt|en|es)/.test(String(window.APP_LANG || 'pt-BR'))) {
+      for (const re of VZ_SAVE_FUZZY) {
+        const m = f.match(re);
+        // "não quero salvar" / "don't save" não é comando
+        if (m && f.length > m[1].length && !/\b(nao|not|don'?t|nem|no)(\s+\S+){0,2}\s*$/.test(f.slice(0, f.length - m[1].length))) return cut(c, m[1].length);
+      }
+    }
   }
   return { text: t, save: false };
 }
@@ -224,7 +246,20 @@ function vzWake(texto) {
       const m = re.exec(f);
       if (m) { start = m.index + m[1].length; end = start + m[2].length; }
     }
-    if (start >= 0 && (!best || start < best.start)) best = { start, end };
+    if (start >= 0 && (!best || start > best.start)) best = { start, end };
+  }
+  // tolerante: o reconhecimento escreve "voz pet" de muitos jeitos (vos pé, boz pete, vozpet, voice pat…)
+  if (/^(pt|en|es)/.test(String(window.APP_LANG || 'pt-BR'))) {
+    const toks = []; f.replace(/\S+/g, (w, i) => toks.push({ w, i }));
+    const W1 = /^(v|b|f)(o|ou|oi|u)(z|s|ss|is|iz|ice|ise|ce|x)?$/, W2 = /^(p|b)(e|ei|ai|a)(t|tt|te|ti|ts|tes|tz|d|de|ch|che|r)?s?$/;
+    const ONE = /^(v|b)o(z|s|is|ice)?s?(p|b)e(t|te|ti|ts)?$/;
+    for (let i = 0; i < toks.length; i++) {
+      let st = -1, en = -1;
+      if (ONE.test(toks[i].w) && toks[i].w.length >= 5) { st = toks[i].i; en = st + toks[i].w.length; }
+      else if (toks[i + 1] && W1.test(toks[i].w) && W2.test(toks[i + 1].w) && !(toks[i].w === 'vou' && toks[i + 1].w === 'para')) { st = toks[i].i; en = toks[i + 1].i + toks[i + 1].w.length; }
+      else if (toks[i + 1] && /^vou$/.test(toks[i].w) && /^spe(t|te|ti)?$/.test(toks[i + 1].w)) { st = toks[i].i; en = toks[i + 1].i + toks[i + 1].w.length; }
+      if (st >= 0 && (!best || st > best.start)) best = { start: st, end: en };
+    }
   }
   if (!best) return { found: false, rest: '' };
   const cut = best.end < chars.length ? pos[best.end] : t.length;
@@ -387,6 +422,16 @@ function vzExamples() {
 
 function vzStop() { if (vzActive) { try { vzActive.abort(); } catch (e) {} vzActive = null; } }
 
+/* junta pedaços da fala. O Chrome do Android às vezes repete o texto anterior no pedaço novo: não duplica. */
+function vzJoin(a, b) {
+  a = String(a || '').trim(); b = String(b || '').trim();
+  if (!a) return b; if (!b) return a;
+  const fa = vzFold(a), fb = vzFold(b);
+  if (fb.startsWith(fa)) return b;
+  if (fa.endsWith(fb)) return a;
+  return a + ' ' + b;
+}
+
 function openVoz(ctx = {}) {
   vzStop(); if (typeof vzWakeStop === 'function') vzWakeStop();
   const ok = !!VZ_REC;
@@ -412,38 +457,52 @@ function openVoz(ctx = {}) {
         mic.classList.toggle('on', on); mic.setAttribute('aria-pressed', on ? 'true' : 'false');
         $('#vzMicL').textContent = vt(on ? 'Ouvindo… pode falar' : 'Toque e fale');
       };
-      const start = () => {
-        vzStop();
+      // Ouve até a pessoa ficar ~2,5 s em silêncio (ou tocar no microfone, ou terminar com "salvar dados").
+      // O Chrome do Android encerra a escuta na primeira pausa: aí religa sozinho e continua a mesma frase,
+      // para uma pausa antes do "salvar dados" não cortar o comando.
+      let manual = false;
+      const start = (base = '', round = 0) => {
+        vzStop(); manual = false;
         const r = new VZ_REC();
-        r.lang = vzLang(); r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-        let finalTxt = '', failed = false;
-        r.onstart = () => { setOn(true); st.textContent = ''; };
+        r.lang = vzLang(); r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
+        let finalTxt = base, failed = false, quiet = null, lastHeard = Date.now();
+        const hush = (ms) => { clearTimeout(quiet); quiet = setTimeout(() => { try { r.stop(); } catch (e) {} }, ms); };
+        r.onstart = () => { setOn(true); if (!round) st.textContent = ''; hush(round ? 4000 : 8000); };
         r.onresult = (e) => {
           let interim = '';
           for (let i = e.resultIndex; i < e.results.length; i++) {
-            if (e.results[i].isFinal) finalTxt += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
+            const tx = e.results[i][0].transcript;
+            if (e.results[i].isFinal) finalTxt = vzJoin(finalTxt, tx); else interim += tx;
           }
-          ta.value = (finalTxt + ' ' + interim).trim();
+          ta.value = vzJoin(finalTxt, interim);
+          lastHeard = Date.now();
+          const done = !interim && vzSaveCmd(finalTxt).save;
+          if (done) st.textContent = '💾 ' + vt('Ouvi “salvar dados”.');
+          hush(done ? 300 : 2500);
         };
         r.onerror = (e) => {
+          if (round && (e.error === 'no-speech' || e.error === 'aborted')) return; // religada sem fala nova: segue com o que já ouviu
           failed = true;
           st.textContent = e.error === 'aborted' ? '' : vt(e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale de novo.'
             : e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O microfone está bloqueado. Libere o microfone nas configurações do navegador ou use o microfone do teclado.'
               : 'Não consegui usar o microfone. Escreva a frase ou use o microfone do teclado.');
         };
         r.onend = () => {
-          setOn(false); vzActive = null;
+          clearTimeout(quiet); setOn(false); if (vzActive === r) vzActive = null;
+          if (!modal.open || $('#vzText') !== ta) return;
           const txt = ta.value.trim();
-          if (!failed && txt && modal.open && $('#vzText') === ta) {
+          // parou cedo (pausa curta no Android): continua ouvindo a mesma frase
+          if (!failed && !manual && txt && !vzSaveCmd(txt).save && Date.now() - lastHeard < 2200 && round < 6) { start(txt, round + 1); return; }
+          if ((!failed || round) && txt) {
             st.textContent = vt('Você disse:') + ' “' + txt + '”';
             // segue sozinho para o formulário (menos toques); lá dá para conferir e corrigir tudo
             setTimeout(() => { if (modal.open && $('#vzText') === ta && !vzActive) { modal.close(); vozAplicar(ta.value, ctx); } }, 900);
           }
         };
         vzActive = r;
-        try { r.start(); } catch (e) { st.textContent = vt('Não consegui usar o microfone. Escreva a frase ou use o microfone do teclado.'); }
+        try { r.start(); } catch (e) { vzActive = null; st.textContent = vt('Não consegui usar o microfone. Escreva a frase ou use o microfone do teclado.'); }
       };
-      mic.onclick = () => (vzActive ? vzActive.stop() : start());
+      mic.onclick = () => { if (vzActive) { manual = true; vzActive.stop(); } else start(ta.value.trim()); };
       ta.addEventListener('input', () => vzActive && vzStop());
       start();
     },
@@ -542,7 +601,7 @@ function vzBanner(r, texto) {
   el.setAttribute('role', 'status');
   el.innerHTML = `<div><b>🎤 ${esc(vt('Entendi:'))}</b> ${esc(vzSummary(r))}</div>
     <div class="small muted">${esc(vt('Você disse:'))} “${esc(texto)}”</div>
-    <div class="small" id="vzMsg">${esc(vt(r.type === 'nota' ? 'Não entendi o tipo de registro. Deixei como observação.' : 'Confira os campos e toque em Salvar.'))}</div>
+    <div class="small" id="vzMsg">${esc(vt(r.type === 'nota' ? 'Não entendi o tipo de registro. Deixei como observação.' : 'Confira os campos e toque em Salvar.'))}${r.autoSave ? '' : ' ' + esc(t('Para salvar sem tocar, termine a frase com “{0}”.', vzPhrase('save')))}</div>
     <button type="button" class="btn sm" id="vzAgain">${VZ_MIC} ${esc(vt('Falar de novo'))}</button>`;
   body.prepend(el);
   $('#vzAgain').onclick = () => { modal.close(); openVoz({ petId: r.petIds.length === 1 ? r.petIds[0] : null }); };
@@ -580,11 +639,13 @@ if (typeof quickAdd === 'function') {
 /* Só funciona com o app aberto e a tela ligada (limite do navegador). Com app fechado e tela bloqueada fica para o
    app nativo (ver docs/voz-nativo.md). O microfone fica ligado: o navegador mostra o aviso de microfone. */
 let vzWakeRec = null, vzWakeTimer = null, vzWakeFails = 0, vzWakeActing = false;
+let vzWakeCarry = null, vzWakePending = null, vzWakeHeard = '', vzWakeErr = '';
 const vzWakeOn = () => { try { return localStorage.getItem('mp-voz-escuta') === '1'; } catch (e) { return false; } };
 function vzWakeSet(on) {
   try { localStorage.setItem('mp-voz-escuta', on ? '1' : '0'); } catch (e) {}
   if (typeof state !== 'undefined' && state.settings) { state.settings.vozEscuta = !!on; save().catch(() => {}); }
   vzWakeFails = 0;
+  if (on) vzWakeErr = ''; else { clearTimeout(vzWakePending); vzWakeCarry = null; vzWakeHeard = ''; }
   if (on) vzWakeStart(); else vzWakeStop();
   vzWakePill();
 }
@@ -608,38 +669,52 @@ function vzWakeStart() {
   }
   const r = new VZ_REC();
   r.lang = vzLang(); r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-  let started = Date.now(), pending = null;
+  let started = Date.now(), sess = '';
+  // o Android encerra a escuta a cada pausa: o texto da sessão anterior (dos últimos segundos) continua valendo
+  const prev = vzWakeCarry && Date.now() - vzWakeCarry.at < 5000 ? vzWakeCarry.text : '';
   const act = (rest) => {
     if (vzWakeActing) return;
+    clearTimeout(vzWakePending); vzWakeCarry = null; vzWakeHeard = '';
     vzWakeActing = true; vzWakeStop();
     setTimeout(() => { vzWakeActing = false; }, 1500);
     if (rest) vozAplicar(rest, {}); else openVoz({});
   };
   r.onresult = (e) => {
     if (modal.open) { vzWakeStop(); return; }
-    let txt = '', last = e.results[e.results.length - 1];
-    for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript + ' ';
-    // só olha o trecho mais recente (para não reagir de novo a uma fala antiga)
-    const w = vzWake(txt.slice(-300));
+    let fin = '', interim = '';
+    for (let i = 0; i < e.results.length; i++) {
+      if (e.results[i].isFinal) fin = vzJoin(fin, e.results[i][0].transcript); else interim += e.results[i][0].transcript;
+    }
+    sess = vzJoin(fin, interim);
+    const txt = vzJoin(prev, sess).slice(-300); // só o trecho mais recente
+    vzWakeHeard = txt; vzWakeCarry = { text: txt, at: Date.now() };
+    vzWakePill();
+    const w = vzWake(txt);
     if (!w.found) return;
-    clearTimeout(pending);
-    if (last.isFinal) act(w.rest);
-    else pending = setTimeout(() => act(vzWake(txt.slice(-300)).rest), 2500);
+    clearTimeout(vzWakePending);
+    const last = e.results[e.results.length - 1];
+    // só "voz pet" → abre o microfone já; com "salvar dados" no fim → age já; senão espera a pessoa terminar de falar
+    if (last.isFinal && (!w.rest || vzSaveCmd(w.rest).save)) act(w.rest);
+    else vzWakePending = setTimeout(() => { const w2 = vzWake(vzWakeCarry ? vzWakeCarry.text : txt); act(w2.found ? w2.rest : w.rest); }, w.rest ? 2500 : 1800);
   };
   r.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      vzWakeErr = vt('O microfone está bloqueado. Libere o microfone nas configurações do navegador ou use o microfone do teclado.');
       vzWakeSet(false);
-      toast(vt('O microfone está bloqueado. Libere o microfone nas configurações do navegador ou use o microfone do teclado.'));
-    } else if (e.error !== 'no-speech' && e.error !== 'aborted') vzWakeFails++;
+      toast(vzWakeErr);
+    } else if (e.error === 'network') { vzWakeErr = vt('Sem internet: o reconhecimento de voz precisa de conexão.'); vzWakeFails++; }
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') vzWakeFails++;
   };
   r.onend = () => {
     if (vzWakeRec !== r) return;
     vzWakeRec = null;
     // sessões que caem logo (sem internet, serviço ocupado) esperam mais antes de tentar de novo
-    const quick = Date.now() - started < 1500;
+    // se ouviu algo, não é falha: religa logo (o Android encerra a cada pausa e a pessoa pode continuar a frase)
+    const quick = !sess && Date.now() - started < 1500;
     vzWakeFails = quick ? vzWakeFails + 1 : 0;
-    vzWakeLater(Math.min(30000, quick ? 1000 * 2 ** Math.min(vzWakeFails, 5) : 300));
+    vzWakeLater(Math.min(30000, quick ? 1000 * 2 ** Math.min(vzWakeFails, 5) : sess ? 100 : 300));
   };
+  r.onstart = () => { vzWakeErr = ''; vzWakePill(); };
   vzWakeRec = r;
   try { r.start(); } catch (e) { vzWakeRec = null; vzWakeLater(2000); }
   vzWakePill();
@@ -655,8 +730,11 @@ function vzWakePill() {
   }
   const live = !!vzWakeRec;
   el.classList.toggle('live', live);
-  el.innerHTML = `${VZ_MIC}<span>${esc(t('Escutando: diga “{0}”', vzPhrase('wake')))}</span>`;
-  el.setAttribute('aria-label', `${t('Escutando: diga “{0}”', vzPhrase('wake'))}. ${vt('Escuta desligada')}?`);
+  el.classList.toggle('err', !!vzWakeErr);
+  const main = vzWakeErr || t('Escutando: diga “{0}”', vzPhrase('wake'));
+  const heard = !vzWakeErr && vzWakeHeard ? vzWakeHeard.slice(-60).trim() : '';
+  el.innerHTML = `${VZ_MIC}<span class="vz-pill-tx"><span>${esc(main)}</span>${heard ? `<small>${esc(vt('Ouvi:'))} “${esc(heard)}”</small>` : ''}</span>`;
+  el.setAttribute('aria-label', `${main}. ${vt('Escuta desligada')}?`);
   el.title = vt('Escuta desligada') + '?';
 }
 modal.addEventListener('close', () => vzWakeLater(700));
