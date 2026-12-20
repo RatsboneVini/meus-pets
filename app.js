@@ -341,11 +341,22 @@ const icoHTML = (r) => `<div class="ico ${TYPE_COLOR[r.type] || ''}">${recPh(r)}
 const avatarHTML = (p, cls = '') => `<div class="avatar ${cls} ${p?.id ? petColor(p) : ''}">${p?.photo ? `<img src="${p.photo}" alt="">` : petPh(p)}</div>`;
 
 function medStatus(r) {
+  if (r.stopped) return { active: false, label: `Tratamento concluído${r.stoppedAt ? ' em ' + fmtD(r.stoppedAt) : ''}` };
   if (!r.days) return { active: true, label: 'Uso contínuo' };
   const end = addDays(r.date, Number(r.days) - 1);
   if (end < today()) return { active: false, label: `Terminou em ${fmtD(end)}` };
   if (r.date > today()) return { active: false, label: `Começa ${relDays(r.date)}` };
   return { active: true, label: `Até ${fmtD(end)} (${diffDays(end, today()) + 1} dia(s))` };
+}
+
+/* Tutor marcou que deu todas as doses: sai do Início e fica guardado na ficha do pet, em Medicamentos */
+async function finishTreatment(r, ask = true) {
+  const p = petById(r.petId);
+  if (ask && !(await appConfirm(`Você deu todas as doses de ${r.name}? O tratamento sai do Início e fica guardado na ficha de ${p?.name || 'seu pet'}, em Medicamentos. Nada é apagado.`, { title: 'Concluir tratamento?', ok: 'Sim, concluir' }))) return false;
+  r.stopped = true; r.stoppedAt = today(); r.edited = Date.now();
+  await save(); render();
+  toast(`✓ Tratamento concluído. Fica guardado em ${p?.name || 'Pets'} › Medicamentos`);
+  return true;
 }
 
 /* Lembretes: tudo que tem próxima data e ainda não foi feito */
@@ -538,7 +549,8 @@ function renderHome() {
         return `<div class="med-row"><div class="med-main" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(r.name)}${r.dose ? ' · ' + esc(r.dose) : ''}</div>
           <div class="s">${typeof dot === 'function' ? dot(p) : ''}<b>${esc(p.name)}</b> · ${esc(medStatus(r).label)}</div>${typeof treatHTML === 'function' ? treatHTML(r) : ''}</div></div>
           ${mine.length ? `<div class="dose-chips">${mine.map((d) => { const st = doseState(d);
-            return `<button class="dchip ${st}" data-dchip="${d.r.id}|${d.key}|${st}">${st === 'dada' ? '✓ ' : st === 'esquecida' ? '⚠️ ' : ''}${d.day < today() ? 'ontem ' : ''}${d.t}</button>`; }).join('')}</div>` : ''}</div>`;
+            return `<button class="dchip ${st}" data-dchip="${d.r.id}|${d.key}|${st}">${st === 'dada' ? '✓ ' : st === 'esquecida' ? '⚠️ ' : ''}${d.day < today() ? 'ontem ' : ''}${d.t}</button>`; }).join('')}</div>` : ''}
+          <div class="med-end"><button class="btn sm ghost" data-finish="${r.id}">✓ Concluir tratamento</button></div></div>`;
       }).join('')}${doses.length ? '<div class="small muted" style="margin-top:6px">Toque no horário quando der a dose. Tocar de novo desfaz.</div>' : ''}</div>`;
   }
   html += `<div style="text-align:center;margin:18px 0 6px"><button class="btn sm ghost" id="homeCustom">✏️ Personalizar Início</button></div>`;
@@ -547,6 +559,7 @@ function renderHome() {
   bindHomeExtras();
   bindNotifNudge();
   $('#homeCustom').onclick = openHomeCustom;
+  view.querySelectorAll('[data-finish]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const r = state.records.find((x) => x.id === b.dataset.finish); if (r) finishTreatment(r); }));
   view.querySelectorAll('[data-dchip]').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
     const [id, k, st] = b.dataset.dchip.split('|');
@@ -1903,6 +1916,7 @@ function openRecordForm(rec) {
       <label class="chip ${def === 'total' ? 'active' : ''}"><input type="radio" name="costMode" value="total" ${def === 'total' ? 'checked' : ''} hidden>Total da compra (dividir entre eles)</label>
       <label class="chip ${def === 'cada' ? 'active' : ''}"><input type="radio" name="costMode" value="cada" ${def === 'cada' ? 'checked' : ''} hidden>Valor de cada pet</label></div></div>`;
   }
+  if (!isNew && rec.type === 'remedio') body += `<label class="check"><input type="checkbox" name="stopped" ${rec.stopped ? 'checked' : ''}> Tratamento concluído (dei todas as doses). Sai do Início e fica guardado aqui.</label>`;
   if (!isNew && rec.nextDate && rec.type !== 'evento') body += `<label class="check"><input type="checkbox" name="done" ${rec.done ? 'checked' : ''}> Lembrete concluído</label>`;
   openModal({
     title: `${T.icon} ${isNew ? 'Novo registro' : 'Editar'}: ${T.label}${pet && !multi && !scoped ? ' · ' + pet.name : (!isNew && !pet && rec.type === 'despesa' ? ' · ' + scopeLabel(rec) : '')}`,
@@ -1935,6 +1949,7 @@ function openRecordForm(rec) {
         data[f.k] = v === '' ? null : v;
       }
       if (!isNew && rec.nextDate !== undefined) data.done = fd.get('done') === 'on';
+      if (!isNew && rec.type === 'remedio') { data.stopped = fd.get('stopped') === 'on'; data.stoppedAt = data.stopped ? (rec.stoppedAt || today()) : null; }
       if (rec.type === 'peso' && data.kg != null) {
         if (data.wunit === 'g') data.kg = Math.round(data.kg) / 1000;
         if (data.kg <= 0) { toast('Peso inválido'); return false; }

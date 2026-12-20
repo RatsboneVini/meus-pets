@@ -123,10 +123,19 @@ async function setDose(rid, key, val) {
   const r = state.records.find((x) => x.id === rid); if (!r) return;
   r.doses = r.doses || {}; r.edited = Date.now();
   if (val == null) delete r.doses[key]; else r.doses[key] = val;
+  const lastDose = val && val !== 'skip' && isLastDose(r, key);
   // guarda só os últimos 120 dias
   // (as doses dadas que saem da lista continuam contando para os frascos)
   const lim = addDays(today(), -120); for (const k of Object.keys(r.doses)) if (k < lim) { if (r.doses[k] !== 'skip') r.dosesPruned = (r.dosesPruned || 0) + 1; delete r.doses[k]; }
   await save(); render();
+  if (lastDose) setTimeout(() => finishTreatment(r), 400);
+}
+/* Era a última dose do tratamento (último dia, todas as doses dadas)? Então pergunta se pode concluir */
+function isLastDose(r, key) {
+  if (!r.days || r.stopped) return false;
+  const end = addDays(r.date, Number(r.days) - 1);
+  if (key.slice(0, 10) !== end) return false;
+  return medTimes(r).every((t) => { const v = r.doses?.[`${end}T${t}`]; return v && v !== 'skip'; });
 }
 function doseItem(d) {
   const st = doseState(d);

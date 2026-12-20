@@ -710,3 +710,4 @@ html:not([data-theme="dark"]) .auth-enviar.btn.primary { background: var(--btn) 
 /* v67: "Continuar sem conta" na tela de Entrar */
 .auth-semconta { align-self: stretch; margin-top: 14px; min-height: 48px; font-weight: 800; }
 .auth-centro { text-align: center; margin: 8px 12px 0; }
+.med-end { text-align: right; margin-top: 6px; }
