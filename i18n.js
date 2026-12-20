@@ -10,15 +10,63 @@
     ['pt-BR', 'Português (Brasil)', 'pt-BR'],
     ['en', 'English', 'en-US'],
     ['es', 'Español', 'es-ES'],
+    ['id', 'Bahasa Indonesia', 'id-ID'],
+    ['ms', 'Bahasa Melayu', 'ms-MY'],
+    ['jv', 'Basa Jawa', 'jv-ID'],
+    ['su', 'Basa Sunda', 'su-ID'],
+    ['de', 'Deutsch', 'de-DE'],
+    ['fil', 'Filipino', 'fil-PH'],
+    ['fr', 'Français', 'fr-FR'],
+    ['it', 'Italiano', 'it-IT'],
+    ['sw', 'Kiswahili', 'sw-KE'],
+    ['nl', 'Nederlands', 'nl-NL'],
+    ['pl', 'Polski', 'pl-PL'],
+    ['pt-PT', 'Português (Portugal)', 'pt-PT'],
+    ['vi', 'Tiếng Việt', 'vi-VN'],
+    ['tr', 'Türkçe', 'tr-TR'],
+    ['ru', 'Русский', 'ru-RU'],
+    ['uk', 'Українська', 'uk-UA'],
+    ['he', 'עברית', 'he-IL'],
+    ['ur', 'اردو', 'ur-PK'],
+    ['ar', 'العربية', 'ar-EG'],
+    ['ps', 'پښتو', 'ps-AF'],
+    ['fa', 'فارسی', 'fa-IR'],
+    ['am', 'አማርኛ', 'am-ET'],
+    ['ne', 'नेपाली', 'ne-NP'],
+    ['mr', 'मराठी', 'mr-IN'],
+    ['hi', 'हिन्दी', 'hi-IN'],
+    ['bn', 'বাংলা', 'bn-BD'],
+    ['pa', 'ਪੰਜਾਬੀ', 'pa-IN'],
+    ['gu', 'ગુજરાતી', 'gu-IN'],
+    ['ta', 'தமிழ்', 'ta-IN'],
+    ['te', 'తెలుగు', 'te-IN'],
+    ['kn', 'ಕನ್ನಡ', 'kn-IN'],
+    ['ml', 'മലയാളം', 'ml-IN'],
+    ['si', 'සිංහල', 'si-LK'],
+    ['th', 'ไทย', 'th-TH'],
+    ['lo', 'ລາວ', 'lo-LA'],
+    ['my', 'မြန်မာ', 'my-MM'],
+    ['km', 'ខ្មែរ', 'km-KH'],
+    ['ko', '한국어', 'ko-KR'],
+    ['ja', '日本語', 'ja-JP'],
+    ['zh-Hans', '简体中文', 'zh-CN'],
+    ['zh-Hant', '繁體中文', 'zh-TW'],
   ];
-  const RTL = ['ar', 'he', 'fa', 'ur'];
+  const RTL = ['ar', 'he', 'fa', 'ur', 'ps'];
   const KEY = 'mp-lang', CUR_KEY = 'mp-currency';
   const codes = LANGS.map((l) => l[0]);
   const base = (c) => String(c || '').toLowerCase().split('-')[0];
 
   function detect() {
     const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'pt-BR']);
-    for (const n of list) {
+    // nomes antigos/alternativos que o celular pode usar
+    const ALIAS = { iw: 'he', in: 'id', ji: 'yi', tl: 'fil', no: 'nb', nn: 'nb', mo: 'ro', 'pt-ao': 'pt-PT', 'pt-mz': 'pt-PT', 'pt-cv': 'pt-PT', 'pt-gw': 'pt-PT', 'pt-st': 'pt-PT', 'pt-tl': 'pt-PT' };
+    for (let n of list) {
+      n = String(n);
+      const low = n.toLowerCase();
+      if (base(n) === 'zh') return /tw|hk|mo|hant/.test(low) ? 'zh-Hant' : 'zh-Hans';
+      if (base(n) === 'pt') return low === 'pt-br' || low === 'pt' ? 'pt-BR' : (ALIAS[low] || (low.startsWith('pt-pt') ? 'pt-PT' : 'pt-BR'));
+      n = ALIAS[low] || ALIAS[base(n)] || n;
       const exact = codes.find((c) => c.toLowerCase() === String(n).toLowerCase());
       if (exact) return exact;
       const b = codes.find((c) => base(c) === base(n));
@@ -31,15 +79,27 @@
   const info = LANGS.find((l) => l[0] === lang);
   // locale para datas e números: usa o do aparelho se for do mesmo idioma (en-GB, es-MX...)
   const navL = navigator.language || '';
-  const locale = base(navL) === base(lang) && navL.includes('-') ? navL : info[2];
+  let locale = base(navL) === base(lang) && navL.includes('-') ? navL : info[2];
+  // navegador sem datas nesse idioma: usa inglês (melhor que cair no português)
+  try { if (!Intl.DateTimeFormat.supportedLocalesOf([locale]).length) locale = 'en-US'; } catch (e) {}
 
   // moeda: escolhida em Ajustes; sem escolha, pelo país do aparelho
   const REGION_CUR = { BR: 'BRL', US: 'USD', GB: 'GBP', PT: 'EUR', ES: 'EUR', FR: 'EUR', DE: 'EUR', IT: 'EUR', IE: 'EUR', NL: 'EUR', BE: 'EUR', AT: 'EUR',
+    FI: 'EUR', GR: 'EUR', LU: 'EUR', MT: 'EUR', SK: 'EUR', SI: 'EUR', EE: 'EUR', LV: 'EUR', LT: 'EUR', HR: 'EUR', CY: 'EUR',
     MX: 'MXN', AR: 'ARS', CL: 'CLP', CO: 'COP', PE: 'PEN', UY: 'UYU', PY: 'PYG', BO: 'BOB', VE: 'VES', EC: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD', IN: 'INR',
-    JP: 'JPY', CN: 'CNY', KR: 'KRW', CH: 'CHF', AO: 'AOA', MZ: 'MZN', ZA: 'ZAR' };
-  const CURRENCIES = ['BRL', 'USD', 'EUR', 'GBP', 'ARS', 'MXN', 'CLP', 'COP', 'PEN', 'UYU', 'PYG', 'CAD', 'AUD', 'CHF', 'JPY', 'CNY', 'INR', 'AOA', 'MZN'];
+    JP: 'JPY', CN: 'CNY', TW: 'TWD', HK: 'HKD', MO: 'MOP', KR: 'KRW', CH: 'CHF', AO: 'AOA', MZ: 'MZN', ZA: 'ZAR', CV: 'CVE',
+    RU: 'RUB', UA: 'UAH', PL: 'PLN', TR: 'TRY', CZ: 'CZK', HU: 'HUF', RO: 'RON', BG: 'BGN', RS: 'RSD', BA: 'BAM', MK: 'MKD', AL: 'ALL', BY: 'BYN',
+    SE: 'SEK', NO: 'NOK', DK: 'DKK', IS: 'ISK', IL: 'ILS', EG: 'EGP', SA: 'SAR', AE: 'AED', MA: 'MAD', DZ: 'DZD', TN: 'TND', JO: 'JOD', IQ: 'IQD', IR: 'IRR', PK: 'PKR', AF: 'AFN',
+    BD: 'BDT', NP: 'NPR', LK: 'LKR', ID: 'IDR', MY: 'MYR', SG: 'SGD', TH: 'THB', VN: 'VND', PH: 'PHP', KH: 'KHR', LA: 'LAK', MM: 'MMK',
+    KE: 'KES', TZ: 'TZS', UG: 'UGX', ET: 'ETB', NG: 'NGN', GH: 'GHS', SO: 'SOS', RW: 'RWF', MG: 'MGA', GE: 'GEL', AM: 'AMD', AZ: 'AZN', KZ: 'KZT', UZ: 'UZS',
+    KG: 'KGS', TJ: 'TJS', MN: 'MNT', HT: 'HTG', CR: 'CRC', GT: 'GTQ', DO: 'DOP', CU: 'CUP', PA: 'USD', SV: 'USD', HN: 'HNL', NI: 'NIO' };
+  // primeiro as mais usadas; depois todas as outras que o navegador conhece
+  const TOP = ['BRL', 'USD', 'EUR', 'GBP', 'ARS', 'MXN', 'CLP', 'COP', 'PEN', 'UYU', 'PYG', 'CAD', 'AUD', 'CHF', 'JPY', 'CNY', 'INR', 'AOA', 'MZN'];
+  let allCur = [];
+  try { allCur = Intl.supportedValuesOf('currency'); } catch (e) {}
+  const CURRENCIES = [...TOP, ...Object.values(REGION_CUR), ...allCur].filter((c, i, a) => a.indexOf(c) === i);
   let savedCur = null; try { savedCur = localStorage.getItem(CUR_KEY); } catch (e) {}
-  const region = (navL.split('-')[1] || '').toUpperCase();
+  const region = (navL.split(/[-_]/).slice(1).find((p) => /^[a-z]{2}$/i.test(p)) || '').toUpperCase();
   const currency = savedCur || REGION_CUR[region] || (lang === 'pt-BR' ? 'BRL' : 'USD');
   let curSym = 'R$';
   try { curSym = (0).toLocaleString(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).replace(/[\d\s.,\u00a0]/g, '') || currency; } catch (e) { curSym = currency; }
@@ -206,6 +266,7 @@
       <label class="small" for="i18nCur" style="margin:0"><b>Moeda</b></label>
       <select id="i18nCur" data-noi18n style="width:100%">${cur.map((c) => `<option value="${c}" ${c === currency ? 'selected' : ''}>${cname(c)}</option>`).join('')}</select>
       <p class="small muted" style="margin:0">Trocar a moeda não converte valores já salvos, só muda o símbolo.</p>
+      ${['pt-BR', 'en', 'es'].includes(lang) ? '' : '<p class="small muted" style="margin:0"><b>Tradução automática</b></p>'}
       <p class="small muted" style="margin:0">Traduções feitas com cuidado, mas ainda sem revisão de um falante nativo. Achou algo estranho? Conte pelo "Fale conosco".</p>
     </div>`;
   }
