@@ -133,7 +133,7 @@ function authMoldura(titulo, sub, corpo, rodape = '') {
   setChrome('', false);
   const prev = Auth.provisorio ? `<div class="auth-previa">${ph('lightbulb')}<span><b>Prévia.</b> As contas ainda não estão ligadas: nada é enviado e nenhuma senha é guardada. Seus dados continuam neste aparelho.</span></div>` : '';
   view.innerHTML = `<div class="auth-wrap">
-    <div class="auth-top"><img src="icon-192.png" alt="" width="84" height="84"><div class="auth-app">${esc(APP_NAME)}</div></div>
+    <div class="auth-top"><img src="icon-512.png" alt="" width="84" height="84"><div class="auth-app">${esc(APP_NAME)}</div></div>
     <div class="auth-card">
       <h2 class="auth-h">${titulo}</h2>${sub ? `<p class="auth-sub">${sub}</p>` : ''}
       ${prev}
