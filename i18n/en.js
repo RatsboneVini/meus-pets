@@ -2116,3 +2116,43 @@ window.I18N_DICT['en'] = {"O app foi aberto em outra janela":"The app was opened
 "Aa Enorme":"Aa Huge",
 "Aa Máxima":"Aa Maximum",
 "{0} faz {1}":"{0} turns {1}"};
+
+/* Registro por voz (voz.js) */
+Object.assign(window.I18N_DICT['en'], {
+"Registrar falando": "Log by voice",
+"Toque e fale": "Tap and speak",
+"Ouvindo… pode falar": "Listening… go ahead",
+"O que você disse (pode corrigir)": "What you said (you can fix it)",
+"Entender e conferir": "Understand and review",
+"Fale uma frase como": "Say something like",
+"Este navegador não transforma voz em texto aqui. Use o microfone do teclado (🎤) para ditar, ou escreva": "This browser can't turn voice into text here. Use the keyboard microphone (🎤) to dictate, or type",
+"A voz vira texto pelo serviço de voz do navegador (Google ou Apple)": "Your voice is turned into text by the browser's voice service (Google or Apple)",
+"Não ouvi nada. Toque no microfone e fale de novo": "I didn't hear anything. Tap the microphone and speak again",
+"O microfone está bloqueado. Libere o microfone nas configurações do navegador ou use o microfone do teclado": "The microphone is blocked. Allow it in the browser settings or use the keyboard microphone",
+"Não consegui usar o microfone. Escreva a frase ou use o microfone do teclado": "I couldn't use the microphone. Type the sentence or use the keyboard microphone",
+"Fale ou escreva o que aconteceu": "Say or type what happened",
+"Entendi": "Got it",
+"Você disse": "You said",
+"Confira os campos e toque em Salvar": "Check the fields and tap Save",
+"Falar de novo": "Speak again",
+"Não entendi o tipo de registro. Deixei como observação": "I didn't get the kind of record. I saved the text as a note",
+"Dica: termine a frase com “salvar dados” para salvar sem tocar": "Tip: end the sentence with “save data” to save without tapping",
+"Salvo por voz": "Saved by voice",
+"Não salvei sozinho": "I didn't save it by myself",
+"Falta preencher": "Still missing",
+"Apelidos (opcional, separados por vírgula)": "Nicknames (optional, separated by commas)",
+"ex: mamãe, malmal. Ajuda o registro por voz": "e.g.: Mimi, Bubba. Helps voice logging",
+"Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação": "For now, voice logging understands sentences in Portuguese, English and Spanish. In other languages, the sentence is kept as a note"
+});
+
+/* Registro por voz: escuta ligada e atalho */
+Object.assign(window.I18N_DICT['en'], {
+"Registro por voz": "Voice logging",
+"Escuta ligada": "Always listening",
+"Com o app aberto e a tela ligada, diga “{0}” e o registro por voz abre sozinho": "With the app open and the screen on, say “{0}” and voice logging opens by itself",
+"Pode falar tudo de uma vez: “{0}”, o que aconteceu e “{1}”": "You can say it all at once: “{0}”, what happened and “{1}”",
+"O microfone fica ligado enquanto o app estiver aberto: gasta mais bateria e o navegador mostra o aviso de microfone. Com o app fechado ou a tela bloqueada, não escuta": "The microphone stays on while the app is open: it uses more battery and the browser shows the microphone indicator. With the app closed or the screen locked, it doesn't listen",
+"Escutando: diga “{0}”": "Listening: say “{0}”",
+"Atalho: segure o ícone do app na tela inicial e escolha “Voz Pet”": "Shortcut: press and hold the app icon on the home screen and choose “Voz Pet”",
+"Escuta desligada": "Listening turned off"
+});
