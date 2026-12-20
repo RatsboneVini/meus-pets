@@ -2139,10 +2139,52 @@ function runRepeats() {
   }
   return n;
 }
+/* Mensalidade do convênio (Plano de saúde na ficha do pet) vira gasto fixo mensal daquele pet.
+   O vínculo fica em p.plan.fixedId; mudar o valor encerra o fixo antigo e abre outro (o histórico fica com o valor antigo). */
+const PLAN_CAT = 'Plano de saúde';
+function planFixedName(c) { return 'Mensalidade do convênio' + (c && c.op ? ' · ' + c.op : ''); }
+function planAnchor(c) {
+  const t = today();
+  if (c.start && c.start > t) return c.start;
+  const day = Number((c.start || t).slice(8, 10)), ym = t.slice(0, 7) + '-01';
+  const clamp = (first) => { const [y, m] = first.split('-').map(Number); const last = new Date(y, m, 0).getDate(); return first.slice(0, 8) + String(Math.min(day, last)).padStart(2, '0'); };
+  let d = clamp(ym);
+  if (d > t) d = clamp(addMonthsTo(ym, -1));
+  if (c.start && d < c.start) d = c.start;
+  return d;
+}
+function planPrice(c) { const v = c && c.price ? num(c.price, true) : null; return v > 0 ? Math.round(v * 100) / 100 : null; }
+// para a repetição; se a primeira mensalidade ainda nem chegou, some com ela
+function stopPlanFixed(rec) {
+  if (rec.date > today() && !rec.repeatN) { state.records = state.records.filter((r) => r !== rec); return; }
+  rec.repeat = 'Não se repete'; rec.edited = Date.now();
+}
+function syncPlanExpense(p, oldPlan) {
+  const c = p.plan, price = planPrice(c), oldPrice = planPrice(oldPlan);
+  const fid = (c && c.fixedId) || (oldPlan && oldPlan.fixedId);
+  let rec = fid && state.records.find((r) => r.id === fid);
+  // já existe um fixo de plano de saúde lançado à mão para este pet? usa ele em vez de duplicar
+  if (!rec && !fid) rec = state.records.find((r) => isFixed(r) && r.petId === p.id && r.category === PLAN_CAT);
+  const active = rec && isFixed(rec);
+  if (!price) { if (active) stopPlanFixed(rec); if (c) delete c.fixedId; return; }
+  if (rec && price === Number(rec.cost)) { c.fixedId = rec.id; if (active) rec.name = planFixedName(c); return; }
+  if (fid && price === oldPrice) { c.fixedId = fid; return; } // valor igual: respeita se a pessoa parou ou apagou
+  let date = planAnchor(c);
+  if (active) { date = rec.date > today() && !rec.repeatN ? rec.date : addMonthsTo(rec.date, ((rec.repeatN || 0) + 1) * REPEAT_STEP[rec.repeat]); stopPlanFixed(rec); }
+  const r = { id: uid(), type: 'despesa', petId: p.id, category: PLAN_CAT, name: planFixedName(c), date, cost: price, installments: 1, repeat: 'Todo mês', planFixed: true, created: Date.now() };
+  state.records.push(r); c.fixedId = r.id;
+}
+// pets que já tinham mensalidade antes desta versão
+function syncAllPlans() {
+  let n = 0;
+  for (const p of state.pets) if (p.plan && planPrice(p.plan) && !p.plan.fixedId) { syncPlanExpense(p, null); n++; }
+  return n;
+}
 let repeatsDay = '';
 { const _render = render; render = function (...a) {
   if (state && state.records && repeatsDay !== today()) {
-    repeatsDay = today(); const n = runRepeats();
+    repeatsDay = today(); const m = syncAllPlans(), n = runRepeats();
+    if (m && !n) save();
     if (n) { save(); setTimeout(() => toast(`🔁 ${n} gasto(s) fixo(s) lançado(s) sozinho(s)`), 600); }
   }
   return _render.apply(this, a); }; }
@@ -2182,7 +2224,7 @@ function gastosMoreHTML({ selM, thisM, f, base, inP, mName }) {
   const perMonth = fixedG.reduce((s, g) => s + g.cost / REPEAT_STEP[g.r.repeat], 0);
   h += `<h2>🔁 Gastos fixos ${fixedG.length ? `<span class="badge">${money(perMonth)}/mês</span>` : ''}</h2>`;
   h += fixedG.length ? `<div class="list">${fixedG.map(({ r, cost, n }) => {
-    const next = addMonthsTo(r.date, ((r.repeatN || 0) + 1) * REPEAT_STEP[r.repeat]);
+    const next = r.date > today() && !r.repeatN ? r.date : addMonthsTo(r.date, ((r.repeatN || 0) + 1) * REPEAT_STEP[r.repeat]);
     return `<div class="item" data-rec="${r.id}">${icoHTML(r)}<div class="body"><div class="t">${esc(r.name || r.category)}</div>
       <div class="s">${esc(r.repeat)} · ${n > 1 ? n + ' pets' : esc(whoLabel(r))} · próximo em ${fmtD(next)}</div></div><div class="right"><b>${money(cost)}</b></div></div>`; }).join('')}</div>
       <p class="muted small">Eles entram sozinhos na data. Para parar, abra o gasto e troque para "Não se repete".</p>`
