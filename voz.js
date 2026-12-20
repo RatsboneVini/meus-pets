@@ -1,68 +1,19 @@
 /* Meus Pets · Registro por voz
    O tutor fala uma frase ("Malfoy tomou o vermífugo hoje", "Gastei 120 reais de ração para a Amora")
    e o app entende pet, tipo de registro, data e valor, e abre o formulário já preenchido para conferir e salvar.
-   Nada é salvo sem a pessoa tocar em Salvar.
+   Nada é salvo sem a pessoa tocar em Salvar, ou terminar a frase com "salvar dados" (salva sozinho se estiver tudo certo).
    - Voz vira texto pelo reconhecimento do próprio navegador (Web Speech API). Sem custo para o app.
    - Onde o navegador não reconhece voz, a pessoa escreve ou usa o microfone do teclado; o entendimento é o mesmo.
    - O entendimento é local, por regras (vozEntender). Não manda nada para servidor nosso.
    Carregado depois de app.js e extras.js. */
 
-/* ---------------- textos da tela (pt é a chave; en/es traduzidos aqui) ---------------- */
-const VZ_TXT = {
-  en: {
-    'Registrar falando': 'Log by voice', 'Toque e fale': 'Tap and speak', 'Ouvindo… pode falar': 'Listening… go ahead',
-    'Toque para parar': 'Tap to stop', 'Começar a falar': 'Start speaking', 'Parar de ouvir': 'Stop listening',
-    'O que você disse (pode corrigir)': 'What you said (you can fix it)', 'Entender e conferir': 'Understand and review',
-    'Fale uma frase como:': 'Say something like:', 'Escreva a frase': 'Type the sentence',
-    'Este navegador não transforma voz em texto aqui. Toque no campo abaixo e use o microfone do teclado (🎤) para ditar, ou escreva.': 'This browser can\'t turn voice into text here. Tap the box below and use the keyboard microphone (🎤) to dictate, or type.',
-    'A voz vira texto pelo serviço de voz do seu navegador ou celular (Google ou Apple). Nada é salvo sem você tocar em Salvar.': 'Your voice is turned into text by your browser or phone voice service (Google or Apple). Nothing is saved until you tap Save.',
-    'Não ouvi nada. Toque no microfone e fale de novo.': 'I didn\'t hear anything. Tap the mic and speak again.',
-    'O microfone está bloqueado. Libere o microfone para este site nas configurações do navegador, ou use o microfone do teclado.': 'The microphone is blocked. Allow it for this site in the browser settings, or use the keyboard microphone.',
-    'O reconhecimento de voz precisa de internet neste aparelho. Escreva a frase ou use o microfone do teclado.': 'Voice recognition needs internet on this device. Type the sentence or use the keyboard microphone.',
-    'Não consegui usar o microfone agora. Escreva a frase ou use o microfone do teclado.': 'I couldn\'t use the microphone now. Type the sentence or use the keyboard microphone.',
-    'Fale ou escreva o que aconteceu': 'Say or type what happened', 'Entendi:': 'Got it:', 'Você disse:': 'You said:',
-    'Confira os campos e toque em Salvar.': 'Check the fields and tap Save.', 'Falar de novo': 'Speak again',
-    'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.': 'I didn\'t get the kind of record. I set it as a note; tap Speak again if you prefer.',
-    'Para qual pet?': 'Which pet?', 'Gasto da casa (sem pet)': 'Household expense (no pet)',
-    'hoje': 'today', 'ontem': 'yesterday',
-    'Dica: termine a frase com “salvar dados” para salvar sem tocar.': 'Tip: end the sentence with “save data” to save without tapping.',
-    'Salvo por voz:': 'Saved by voice:', 'Salvando…': 'Saving…',
-    'Não salvei sozinho: falta preencher': 'I didn\'t save it: please fill in',
-    'Complete e toque em Salvar.': 'Fill it in and tap Save.',
-    'Não salvei sozinho porque não entendi o tipo de registro. Confira e toque em Salvar.': 'I didn\'t save it because I didn\'t get the kind of record. Check it and tap Save.',
-    'Não consegui salvar sozinho. Confira os campos e toque em Salvar.': 'I couldn\'t save it by myself. Check the fields and tap Save.',
-  },
-  es: {
-    'Registrar falando': 'Registrar por voz', 'Toque e fale': 'Toca y habla', 'Ouvindo… pode falar': 'Escuchando… puedes hablar',
-    'Toque para parar': 'Toca para parar', 'Começar a falar': 'Empezar a hablar', 'Parar de ouvir': 'Dejar de escuchar',
-    'O que você disse (pode corrigir)': 'Lo que dijiste (puedes corregir)', 'Entender e conferir': 'Entender y revisar',
-    'Fale uma frase como:': 'Di una frase como:', 'Escreva a frase': 'Escribe la frase',
-    'Este navegador não transforma voz em texto aqui. Toque no campo abaixo e use o microfone do teclado (🎤) para ditar, ou escreva.': 'Este navegador no convierte voz en texto aquí. Toca el campo de abajo y usa el micrófono del teclado (🎤) para dictar, o escribe.',
-    'A voz vira texto pelo serviço de voz do seu navegador ou celular (Google ou Apple). Nada é salvo sem você tocar em Salvar.': 'La voz se convierte en texto con el servicio de voz de tu navegador o celular (Google o Apple). Nada se guarda hasta que tocas Guardar.',
-    'Não ouvi nada. Toque no microfone e fale de novo.': 'No escuché nada. Toca el micrófono y habla de nuevo.',
-    'O microfone está bloqueado. Libere o microfone para este site nas configurações do navegador, ou use o microfone do teclado.': 'El micrófono está bloqueado. Permítelo para este sitio en la configuración del navegador, o usa el micrófono del teclado.',
-    'O reconhecimento de voz precisa de internet neste aparelho. Escreva a frase ou use o microfone do teclado.': 'El reconocimiento de voz necesita internet en este dispositivo. Escribe la frase o usa el micrófono del teclado.',
-    'Não consegui usar o microfone agora. Escreva a frase ou use o microfone do teclado.': 'No pude usar el micrófono ahora. Escribe la frase o usa el micrófono del teclado.',
-    'Fale ou escreva o que aconteceu': 'Di o escribe lo que pasó', 'Entendi:': 'Entendí:', 'Você disse:': 'Dijiste:',
-    'Confira os campos e toque em Salvar.': 'Revisa los campos y toca Guardar.', 'Falar de novo': 'Hablar de nuevo',
-    'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.': 'No entendí el tipo de registro. Lo dejé como nota; si prefieres, toca Hablar de nuevo.',
-    'Para qual pet?': '¿Para qué mascota?', 'Gasto da casa (sem pet)': 'Gasto de la casa (sin mascota)',
-    'hoje': 'hoy', 'ontem': 'ayer',
-    'Dica: termine a frase com “salvar dados” para salvar sem tocar.': 'Consejo: termina la frase con “guardar datos” para guardar sin tocar.',
-    'Salvo por voz:': 'Guardado por voz:', 'Salvando…': 'Guardando…',
-    'Não salvei sozinho: falta preencher': 'No lo guardé: falta completar',
-    'Complete e toque em Salvar.': 'Complétalo y toca Guardar.',
-    'Não salvei sozinho porque não entendi o tipo de registro. Confira e toque em Salvar.': 'No lo guardé porque no entendí el tipo de registro. Revisa y toca Guardar.',
-    'Não consegui salvar sozinho. Confira os campos e toque em Salvar.': 'No pude guardarlo solo. Revisa los campos y toca Guardar.',
-  },
-};
-function vzLang() {
-  let l = '';
-  try { l = localStorage.getItem('mp-lang') || ''; } catch (e) {}
-  return l || document.documentElement.lang || navigator.language || 'pt-BR';
-}
-const vzBase = () => vzLang().slice(0, 2).toLowerCase();
-const vt = (s) => (VZ_TXT[vzBase()] || {})[s] || s;
+/* ---------------- textos da tela ----------------
+   Escritos em português e traduzidos pelo i18n.js do app (dicionários i18n/<idioma>.js, bloco "Registro por voz"). */
+const vzLang = () => window.APP_LOCALE || window.APP_LANG || document.documentElement.lang || navigator.language || 'pt-BR';
+const vzBase = () => String(window.APP_LANG || vzLang()).slice(0, 2).toLowerCase();
+const vt = (s) => (typeof window.tr === 'function' ? window.tr(s) : s);
+// o entendimento das frases (palavras de pet, vacina, gasto, datas) existe em português, inglês e espanhol
+const vzParserLang = () => ['pt', 'en', 'es'].includes(vzBase());
 
 /* ================= Entendimento da frase (puro: dá para testar sem tela) ================= */
 const vzNorm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -221,10 +172,34 @@ const VZ_DIARIO = [
 ];
 
 /* "salvar dados" no fim da frase: salva sem tocar (pt, en, es). Devolve o texto sem o comando. */
-const VZ_SAVE_RE = /[\s,.;:!-]*(?:\b(?:e|and|y|then|entao|então)\s+)?(?:\b(?:pode|can|puedes)\s+)?\b(?:(?:salvar|salva|salve|gravar|grava|grave)\s+(?:(?:os|meus)\s+)?dados|(?:guardar|guarda|guarde)\s+(?:(?:los|mis)\s+)?datos|save\s+(?:(?:the|my)\s+)?data)[\s.!]*$/i;
+const VZ_SAVE_WORDS = [
+  'salvar dados', 'salva dados', 'salve dados', 'salvar os dados', 'salvar meus dados', 'pode salvar os dados', 'pode salvar dados', 'gravar dados', 'guardar dados', // pt
+  'save data', 'save the data', 'save my data', // en
+  'guardar datos', 'guarda datos', 'guarda los datos', 'guardar los datos', 'guardar mis datos', // es
+  'enregistrer les données', 'enregistrer les donnees', 'sauvegarder les données', 'enregistre les données', // fr
+  'daten speichern', 'speichere daten', 'die daten speichern', // de
+  'salva dati', 'salva i dati', 'salvare i dati', // it
+  'gegevens opslaan', 'sla gegevens op', 'zapisz dane', 'verileri kaydet', 'simpan data', 'simpen data', 'i-save ang data', 'hifadhi data', 'lưu dữ liệu',
+  'сохранить данные', 'сохрани данные', 'зберегти дані', 'збережи дані', 'שמור נתונים', 'احفظ البيانات', 'ذخیره داده‌ها', 'ذخیره داده ها', 'ڈیٹا محفوظ کریں', 'معلومات خوندي کړه',
+  'ውሂብ አስቀምጥ', 'डेटा सेव करो', 'डेटा सेव करें', 'डेटा सहेजें', 'डेटा सेव्ह करा', 'डाटा सेभ गर', 'ডেটা সেভ করো', 'ਡਾਟਾ ਸੇਵ ਕਰੋ', 'ડેટા સેવ કરો', 'தரவைச் சேமி',
+  'డేటా సేవ్ చేయి', 'ಡೇಟಾ ಉಳಿಸು', 'ഡാറ്റ സേവ് ചെയ്യുക', 'දත්ත සුරකින්න', 'บันทึกข้อมูล', 'ບັນທຶກຂໍ້ມູນ', 'ဒေတာ သိမ်းပါ', 'រក្សាទុកទិន្នន័យ', '데이터 저장', '데이터 저장해',
+  'データを保存', 'データ保存', '保存数据', '儲存資料', '保存數據',
+];
+const vzFold = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
 function vzSaveCmd(texto) {
-  const t = String(texto || '').trim();
-  return VZ_SAVE_RE.test(t) ? { text: t.replace(VZ_SAVE_RE, '').trim(), save: true } : { text: t, save: false };
+  let t = String(texto || '').trim().normalize('NFC');
+  const core = t.replace(/[\s.,;:!?。！？、…-]+$/u, '');
+  const f = vzFold(core);
+  for (const w of VZ_SAVE_WORDS.map(vzFold).sort((a, b) => b.length - a.length)) {
+    if (!f.endsWith(w)) continue;
+    const before = f.slice(0, f.length - w.length);
+    if (before && !/[\s,.;:!?、。，-]$/u.test(before) && /[a-z\u00c0-\u024f\u0400-\u04ff]$/i.test(before)) continue; // "xsalvar dados" não conta
+    // tira o comando (e um "e"/"and"/"y"/"então" antes dele)
+    let rest = core.slice(0, core.length - (f.length - before.length)).replace(/[\s,.;:!?、。，-]+$/u, '');
+    rest = rest.replace(/\s+(e|and|y|then|então|entao|et|und|i)$/i, '');
+    return { text: rest.trim(), save: true };
+  }
+  return { text: t, save: false };
 }
 
 /**
@@ -376,9 +351,9 @@ function vzExamples() {
   const dog = ps.find((p) => p.species === 'Cachorro') || ps[0], cat = ps.find((p) => p.species === 'Gato') || ps[1] || ps[0];
   const cat2 = ps.filter((p) => p !== cat && p !== dog)[1] || ps.find((p) => p !== cat && p !== dog) || cat;
   const n1 = cat ? cat.name : 'Mel', n2 = dog ? dog.name : 'Thor', n3 = cat2 ? cat2.name : n1;
-  if (b === 'en') return [`${n1} took the dewormer today`, `I spent 120 on food for ${n2}`, `${n2} weighs 12.5 kg`, `${n3} vomited twice yesterday`];
   if (b === 'es') return [`${n1} tomó el desparasitante hoy`, `Gasté 120 en comida para ${n2}`, `${n2} pesa 12,5 kg`, `${n3} vomitó dos veces ayer`];
-  return [`${n1} tomou o vermífugo hoje`, `Gastei 120 reais de ração para ${dog && dog.sex === 'Macho' ? 'o' : 'a'} ${n2}`, `${n2} pesou 12,5 kg`, `${n3} vomitou duas vezes ontem`];
+  if (b === 'pt') return [`${n1} tomou o vermífugo hoje`, `Gastei 120 reais de ração para ${dog && dog.sex === 'Macho' ? 'o' : 'a'} ${n2}`, `${n2} pesou 12,5 kg`, `${n3} vomitou duas vezes ontem`];
+  return [`${n1} took the dewormer today`, `I spent 120 on food for ${n2}`, `${n2} weighs 12.5 kg`, `${n3} vomited twice yesterday`];
 }
 
 function vzStop() { if (vzActive) { try { vzActive.abort(); } catch (e) {} vzActive = null; } }
@@ -389,23 +364,23 @@ function openVoz(ctx = {}) {
   openModal({
     title: '🎤 ' + vt('Registrar falando'),
     saveLabel: vt('Entender e conferir'),
-    body: `<p class="small muted" style="margin-top:0">${esc(vt('Fale uma frase como:'))}</p>
-      <ul class="vz-ex small">${vzExamples().map((e) => `<li>“${esc(e)}”</li>`).join('')}</ul>
+    body: `${vzParserLang() ? '' : `<p class="vz-note">${esc(vt('Por enquanto o registro por voz entende frases em português, inglês e espanhol. Em outros idiomas, a frase fica como observação.'))}</p>`}
+      <p class="small muted" style="margin-top:0">${esc(vt('Fale uma frase como:'))}</p>
+      <ul class="vz-ex small" data-noi18n>${vzExamples().map((e) => `<li>“${esc(e)}”</li>`).join('')}</ul>
       <p class="small vz-tip">💾 ${esc(vt('Dica: termine a frase com “salvar dados” para salvar sem tocar.'))}</p>
-      ${ok ? `<div class="vz-mic-wrap"><button type="button" class="vz-mic" id="vzMic" aria-pressed="false" aria-label="${esc(vt('Começar a falar'))}">${VZ_MIC}</button>
+      ${ok ? `<div class="vz-mic-wrap"><button type="button" class="vz-mic" id="vzMic" aria-pressed="false" aria-label="${esc(vt('Toque e fale'))}">${VZ_MIC}</button>
         <div class="vz-mic-l" id="vzMicL" aria-hidden="true">${esc(vt('Toque e fale'))}</div></div>`
-        : `<p class="vz-note">${esc(vt('Este navegador não transforma voz em texto aqui. Toque no campo abaixo e use o microfone do teclado (🎤) para ditar, ou escreva.'))}</p>`}
-      <div class="field"><label for="vzText">${esc(ok ? vt('O que você disse (pode corrigir)') : vt('Escreva a frase'))}</label>
+        : `<p class="vz-note">${esc(vt('Este navegador não transforma voz em texto aqui. Use o microfone do teclado (🎤) para ditar, ou escreva.'))}</p>`}
+      <div class="field"><label for="vzText">${esc(ok ? vt('O que você disse (pode corrigir)') : vt('Fale ou escreva o que aconteceu'))}</label>
         <textarea id="vzText" name="vzText" rows="2" autocomplete="off" placeholder="${esc(vt('Fale ou escreva o que aconteceu'))}"></textarea></div>
       <div id="vzStatus" class="small vz-status" role="status" aria-live="polite"></div>
-      <p class="small muted" style="margin-bottom:0">${esc(vt('A voz vira texto pelo serviço de voz do seu navegador ou celular (Google ou Apple). Nada é salvo sem você tocar em Salvar.'))}</p>`,
+      <p class="small muted" style="margin-bottom:0">${esc(vt('A voz vira texto pelo serviço de voz do navegador (Google ou Apple).'))}</p>`,
     onOpen: () => {
       const ta = $('#vzText'), st = $('#vzStatus'), mic = $('#vzMic');
       $('#modalCancel').addEventListener('click', vzStop, { once: true });
       if (!ok) { ta.focus(); return; }
       const setOn = (on) => {
         mic.classList.toggle('on', on); mic.setAttribute('aria-pressed', on ? 'true' : 'false');
-        mic.setAttribute('aria-label', vt(on ? 'Parar de ouvir' : 'Começar a falar'));
         $('#vzMicL').textContent = vt(on ? 'Ouvindo… pode falar' : 'Toque e fale');
       };
       const start = () => {
@@ -423,10 +398,9 @@ function openVoz(ctx = {}) {
         };
         r.onerror = (e) => {
           failed = true;
-          st.textContent = vt(e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale de novo.'
-            : e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O microfone está bloqueado. Libere o microfone para este site nas configurações do navegador, ou use o microfone do teclado.'
-              : e.error === 'network' ? 'O reconhecimento de voz precisa de internet neste aparelho. Escreva a frase ou use o microfone do teclado.'
-                : e.error === 'aborted' ? '' : 'Não consegui usar o microfone agora. Escreva a frase ou use o microfone do teclado.');
+          st.textContent = e.error === 'aborted' ? '' : vt(e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale de novo.'
+            : e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O microfone está bloqueado. Libere o microfone nas configurações do navegador ou use o microfone do teclado.'
+              : 'Não consegui usar o microfone. Escreva a frase ou use o microfone do teclado.');
         };
         r.onend = () => {
           setOn(false); vzActive = null;
@@ -438,7 +412,7 @@ function openVoz(ctx = {}) {
           }
         };
         vzActive = r;
-        try { r.start(); } catch (e) { st.textContent = vt('Não consegui usar o microfone agora. Escreva a frase ou use o microfone do teclado.'); }
+        try { r.start(); } catch (e) { st.textContent = vt('Não consegui usar o microfone. Escreva a frase ou use o microfone do teclado.'); }
       };
       mic.onclick = () => (vzActive ? vzActive.stop() : start());
       ta.addEventListener('input', () => vzActive && vzStop());
@@ -461,7 +435,7 @@ function vzSummary(r) {
   if (r.type === 'diario' && r.diario && typeof DI_LABEL !== 'undefined') what = Object.entries(r.diario).map(([k, v]) => `${DI_LABEL[k].replace(/^\S+\s/, '')}: ${v}`).join(', ');
   if (r.type === 'evento' && r.fields.time) what += ' ' + r.fields.time;
   const d = r.date === today() ? vt('hoje') : r.date === addDays(today(), -1) ? vt('ontem') : fmtD(r.date);
-  return [icon ? icon + ' ' + what : what, names.join(', '), d, r.fields.cost != null ? 'R$ ' + String(r.fields.cost).replace('.', ',') : ''].filter(Boolean).join(' · ');
+  return [icon ? icon + ' ' + what : what, names.join(', '), d, r.fields.cost != null ? vt('R$') + ' ' + (r.fields.cost.toLocaleString ? r.fields.cost.toLocaleString(window.APP_LOCALE || 'pt-BR', { maximumFractionDigits: 2 }) : r.fields.cost) : ''].filter(Boolean).join(' · ');
 }
 
 function vozAplicar(texto, ctx = {}) {
@@ -515,11 +489,10 @@ function vzOpenForm(r, petIds, texto) {
 function vzAutoSave(r) {
   const form = $('#modalForm'), msg = $('#vzMsg');
   const warn = (t) => { if (msg) { msg.textContent = t; msg.classList.add('warn'); } const b = $('.vz-banner'); if (b) b.focus(); };
-  if (r.type === 'nota') return warn(vt('Não salvei sozinho porque não entendi o tipo de registro. Confira e toque em Salvar.'));
+  if (r.type === 'nota') return warn(`${vt('Não salvei sozinho.')} ${vt('Não entendi o tipo de registro. Deixei como observação.')}`);
   const missing = [...form.querySelectorAll('#modalBody :invalid')].filter((e) => e.name)
     .map((e) => (form.querySelector(`label[for="${e.id}"]`)?.textContent || e.name).trim());
-  if (missing.length) return warn(`${vt('Não salvei sozinho: falta preencher')} ${[...new Set(missing)].join(', ')}. ${vt('Complete e toque em Salvar.')}`);
-  if (msg) msg.textContent = vt('Salvando…');
+  if (missing.length) return warn(`${vt('Não salvei sozinho.')} ${vt('Falta preencher:')} ${[...new Set(missing)].join(', ')}. ${vt('Confira os campos e toque em Salvar.')}`);
   const summary = vzSummary(r);
   form.requestSubmit();
   // o salvar do app é assíncrono: quando a janela fecha, deu certo; se continuar aberta, o app recusou (e já avisou o motivo)
@@ -527,7 +500,7 @@ function vzAutoSave(r) {
   const check = () => {
     if (!modal.open || !$('#vzMsg')) { toast(`🎤 ${vt('Salvo por voz:')} ${summary}`); return; }
     if (++n < 15) return setTimeout(check, 200);
-    warn(vt('Não consegui salvar sozinho. Confira os campos e toque em Salvar.'));
+    warn(`${vt('Não salvei sozinho.')} ${vt('Confira os campos e toque em Salvar.')}`);
   };
   setTimeout(check, 200);
 }
@@ -540,7 +513,7 @@ function vzBanner(r, texto) {
   el.setAttribute('role', 'status');
   el.innerHTML = `<div><b>🎤 ${esc(vt('Entendi:'))}</b> ${esc(vzSummary(r))}</div>
     <div class="small muted">${esc(vt('Você disse:'))} “${esc(texto)}”</div>
-    <div class="small" id="vzMsg">${esc(vt(r.type === 'nota' ? 'Não entendi o tipo de registro. Deixei como observação; se preferir, toque em Falar de novo.' : 'Confira os campos e toque em Salvar.'))}</div>
+    <div class="small" id="vzMsg">${esc(vt(r.type === 'nota' ? 'Não entendi o tipo de registro. Deixei como observação.' : 'Confira os campos e toque em Salvar.'))}</div>
     <button type="button" class="btn sm" id="vzAgain">${VZ_MIC} ${esc(vt('Falar de novo'))}</button>`;
   body.prepend(el);
   $('#vzAgain').onclick = () => { modal.close(); openVoz({ petId: r.petIds.length === 1 ? r.petIds[0] : null }); };

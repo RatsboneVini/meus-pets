@@ -71,18 +71,22 @@ const pad = (n) => String(n).padStart(2, '0');
 const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => toISO(new Date());
 const parseD = (s) => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const fmtD = (s) => { const d = parseD(s); return d ? d.toLocaleDateString('pt-BR') : ''; };
+const fmtD = (s) => { const d = parseD(s); return d ? d.toLocaleDateString(LOC()) : ''; };
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return toISO(d); };
 const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 86400000);
-const money = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const LOC = () => window.APP_LOCALE || 'pt-BR';
+const wdNarrow = (d) => (LOC() === 'pt-BR' ? 'DSTQQSS'[d.getDay()] : d.toLocaleDateString(LOC(), { weekday: 'narrow' }));
+const money = (v) => (Number(v) || 0).toLocaleString(LOC(), { style: 'currency', currency: window.APP_CURRENCY || 'BRL' });
 /* Número digitado do jeito brasileiro: "1.250,50", "R$ 1.250", "4,5". Em valores (money), "1.250" é mil duzentos e cinquenta. */
 const num = (v, money) => {
   if (v === '' || v == null) return null;
   if (typeof v === 'number') return v;
-  let t = String(v).replace(/R\$|\s/gi, '');
+  let t = String(v).replace(/[^\d.,-]/g, '');
   if (t === '') return null;
-  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  else if (money && /^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  // com ponto e vírgula, o último é o separador decimal ("1.250,50" ou "1,250.50")
+  if (t.includes(',') && t.includes('.')) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else if (t.includes(',')) t = /^-?\d{1,3}(,\d{3})+$/.test(t) && (0.5).toLocaleString(LOC()).includes('.') ? t.replace(/,/g, '') : t.replace(',', '.');
+  else if (money && /^-?\d{1,3}(\.\d{3})+$/.test(t) && !(0.5).toLocaleString(LOC()).includes('.')) t = t.replace(/\./g, '');
   return Number(t);
 };
 
@@ -136,7 +140,7 @@ const wNum = (kg, u) => (u === 'g' ? Math.round(Number(kg) * 1000) : Math.round(
 function wTxt(kg, p, signed) {
   const n = Number(kg); if (kg == null || kg === '' || !isFinite(n)) return '';
   const u = wUnitOf(p), v = wNum(n, u);
-  return `${signed && v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', { maximumFractionDigits: u === 'g' ? 0 : 3 })} ${u}`;
+  return `${signed && v > 0 ? '+' : ''}${v.toLocaleString(LOC(), { maximumFractionDigits: u === 'g' ? 0 : 3 })} ${u}`;
 }
 const idealKg = (p) => Number(String(p?.idealWeight || '').replace(',', '.')) || 0;
 const speciesOpts = (cur) => [...new Set([...knownSpecies(), ...(cur ? [cur] : []), ...Object.keys(SPECIES)])];
@@ -187,14 +191,14 @@ function knownBrands() {
   const b = new Set();
   state.records.forEach((r) => r.brand && b.add(r.brand.trim()));
   state.stock.forEach((it) => it.brand && b.add(it.brand.trim()));
-  return [...b].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+  return [...b].sort((x, y) => x.localeCompare(y, LOC()));
 }
 const BRAND_FIELD = { k: 'brand', label: 'Marca', t: 'text', ph: 'ex: Golden, Pipicat', half: true, get list() { return knownBrands(); } };
 function knownShops() {
   const b = new Set();
   state.records.forEach((r) => r.shop && b.add(r.shop.trim()));
   state.stock.forEach((it) => it.shop && b.add(it.shop.trim()));
-  return [...b].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+  return [...b].sort((x, y) => x.localeCompare(y, LOC()));
 }
 const SHOP_FIELD = { k: 'shop', label: 'Loja', t: 'text', ph: 'ex: Petz, Cobasi, Shopee', half: true, get list() { return knownShops(); } };
 const RATING_FIELD = { k: 'liked', label: 'Eles gostaram?', t: 'select', opts: BRAND_RATINGS, half: true };
@@ -570,13 +574,13 @@ function dayLabel(d) {
   const n = diffDays(d, today());
   if (n === 0) return 'Hoje';
   if (n === 1) return 'Amanhã';
-  const s = parseD(d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  const s = parseD(d).toLocaleDateString(LOC(), { weekday: 'long', day: '2-digit', month: '2-digit' });
   return s[0].toUpperCase() + s.slice(1);
 }
 function homeHelloHTML(late, soon) {
   const h = new Date().getHours();
   const hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-  const d = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const d = new Date().toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
   const doses = typeof dosesFor === 'function' ? dosesFor(today()) : [];
   const left = doses.filter((x) => !x.given && !x.skipped).length;
   const todayN = soon.filter((x) => x.when === today()).length;
@@ -1069,7 +1073,7 @@ function multiWeightChart(series, mode) {
       xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${s.color}"><title>${esc(s.p.name)} · ${fmtD(s.pts[i].date)}: ${wTxt(s.pts[i].kg, s.p)}</title></circle>`).join('');
   }).join('');
   const d0 = new Date(x0), d1 = new Date(x1);
-  const f = (d) => d.toLocaleDateString('pt-BR');
+  const f = (d) => d.toLocaleDateString(LOC());
   return `<div class="card"><svg class="chart big" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução do peso dos pets">${grid}${lines}
     <text class="lbl" x="${L}" y="${H - 8}">${f(d0)}</text><text class="lbl" x="${W - R}" y="${H - 8}" text-anchor="end">${f(d1)}</text></svg></div>`;
 }
@@ -1117,7 +1121,7 @@ function timelineHTML(records, showWho) {
   list.forEach((r) => { const k = r.date.slice(0, 7); if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(r); });
   const monthHTML = ([k, rs]) => {
     const [y, m] = k.split('-').map(Number);
-    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const label = new Date(y, m - 1, 1).toLocaleDateString(LOC(), { month: 'long', year: 'numeric' });
     const spent = rs.reduce((t, r) => t + (Number(r.cost) || 0), 0);
     return `<h2 class="month">${esc(label.charAt(0).toUpperCase() + label.slice(1))} <span class="badge">${rs.length}</span>${spent ? ` <span class="badge warn">${money(spent)}</span>` : ''}</h2>
       <div class="list timeline">${rs.map((r) => recordItem(r, showWho)).join('')}</div>`;
@@ -1182,7 +1186,7 @@ function renderGastos() {
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const max = cats[0]?.[1] || 1;
   const budgets = state.settings.budgets || {};
-  const mName = (ym) => { const [yy, mm] = ym.split('-').map(Number); const t = new Date(yy, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+  const mName = (ym) => { const [yy, mm] = ym.split('-').map(Number); const t = new Date(yy, mm - 1, 1).toLocaleDateString(LOC(), { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
   const perLabel = selM ? mName(selM) : f.period === 'ano' ? 'em ' + y : 'no total';
 
   let h = `<div class="chips" style="flex-wrap:wrap">${[['tudo', 'Tudo']].map(([k, l]) => `<button class="chip ${f.period === k ? 'active' : ''}" data-per="${k}">${l}</button>`).join('')}
@@ -1233,8 +1237,8 @@ function renderGastos() {
   if (byM.some((x) => x[1] > 0)) {
     h += `<h2>Por mês${f.cat ? ` · ${catIcon(f.cat)} ${esc(f.cat)}` : ''}</h2><div class="card"><div class="mchart">${byM.map(([m, v]) => {
       const [yy, mm] = m.split('-').map(Number);
-      const lbl = new Date(yy, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
-      return `<button class="mcol ${m === selM ? 'sel' : ''} ${m > thisM ? 'fut' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace('R$', '').trim().replace(/,\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
+      const lbl = new Date(yy, mm - 1, 1).toLocaleDateString(LOC(), { month: 'short' }).replace('.', '');
+      return `<button class="mcol ${m === selM ? 'sel' : ''} ${m > thisM ? 'fut' : ''}" data-gm="${m}" title="${esc(mName(m))}: ${money(v)}"><span class="mv">${v ? money(v).replace(/[^\d.,]/g, '').replace(/[.,]\d\d$/, '') : ''}</span><span class="mb" style="height:${(v / maxM) * 85}%"></span><span class="ml">${lbl}</span></button>`;
     }).join('')}</div></div><p class="muted small">Toque num mês para ver os gastos dele.</p>`;
   }
   if (typeof gastosMoreHTML === 'function') h += gastosMoreHTML({ selM, thisM, f, base, inP, mName, perLabel });
@@ -1360,7 +1364,7 @@ function renderConfig() {
   <div class="card stack">
     <p class="small data-own" style="margin:0"><b>Seus dados são seus.</b> Ficam guardados só neste aparelho, sem conta. Exportar é <b>sempre grátis</b>, sem limite de pets, vacinas ou registros, e nenhuma atualização vai esconder o seu histórico.</p>
     <p class="small muted" style="margin:0">Faça um backup de vez em quando (salve o arquivo no Google Drive, por exemplo). Para usar no celular e no computador, exporte num e importe no outro.</p>
-    ${state.settings.drive?.enabled ? '' : state.settings.lastBackup ? `<p class="small" style="margin:0">Último backup: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}</p>` : '<p class="small" style="margin:0"><span class="badge warn">Nenhum backup feito ainda</span></p>'}
+    ${state.settings.drive?.enabled ? '' : state.settings.lastBackup ? `<p class="small" style="margin:0">Último backup: ${new Date(state.settings.lastBackup).toLocaleString(LOC())}</p>` : '<p class="small" style="margin:0"><span class="badge warn">Nenhum backup feito ainda</span></p>'}
     <div class="row"><button class="btn primary" id="exp">⬇️ Exportar backup</button>
     <label class="btn">⬆️ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
   </div>
@@ -1519,7 +1523,7 @@ function stockStatus(it) {
   const hasQty = it.alertQty != null && it.alertQty !== '', hasDays = it.alertDays != null && it.alertDays !== '';
   const lowByQty = hasQty && left <= Number(it.alertQty);
   const lowByDays = daily > 0 && (hasDays ? days <= Number(it.alertDays) : !hasQty && days <= 7);
-  const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
+  const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString(LOC());
   const expDays = it.expiry ? diffDays(it.expiry, today()) : Infinity;
   const expSoon = expDays <= 15;
   return { left, days, low: lowByQty || lowByDays || left <= 0, out: left <= 0, expDays, expSoon, expired: expDays < 0,
@@ -2215,7 +2219,7 @@ const GOOGLE_CLIENT_ID = '';
    Envia pelo Web3Forms (grátis, sem servidor). A chave NÃO é o e-mail: ela só aponta para o e-mail
    cadastrado no web3forms.com. Para trocar o e-mail que recebe, gere uma chave nova lá e troque aqui. */
 const FEEDBACK_KEY = '';
-const APP_VER = 'v75';
+const APP_VER = 'v77';
 const FEEDBACK_KINDS = { 'Dúvida': '🤔', 'Sugestão': '💡', 'Reclamação': '😕', 'Elogio': '💖' };
 function openFeedback(kind) {
   if (!FEEDBACK_KEY) { toast('O Fale conosco ainda está sendo configurado'); return; }
@@ -2346,7 +2350,7 @@ async function driveConnect() {
     if (found) {
       cfg.fileId = found.id;
       await kvSet('state', state);
-      if (await appConfirm(`Já existe um backup no Drive de ${u.email} (salvo em ${new Date(found.modifiedTime).toLocaleString('pt-BR')}). Quer trazer esses dados para este aparelho?`, { title: 'Backup encontrado', ok: 'Trazer dados', cancel: 'Agora não' })) {
+      if (await appConfirm(`Já existe um backup no Drive de ${u.email} (salvo em ${new Date(found.modifiedTime).toLocaleString(LOC())}). Quer trazer esses dados para este aparelho?`, { title: 'Backup encontrado', ok: 'Trazer dados', cancel: 'Agora não' })) {
         return driveRestore();
       }
     }
@@ -2378,7 +2382,7 @@ async function driveDisconnect() {
 }
 function driveSectionHTML() {
   const cfg = state.settings.drive || {};
-  const when = cfg.last ? new Date(cfg.last).toLocaleString('pt-BR') : 'nunca';
+  const when = cfg.last ? new Date(cfg.last).toLocaleString(LOC()) : 'nunca';
   let h = `<h2>☁️ Backup automático no Google Drive</h2><div class="card stack">`;
   if (!driveClientId()) {
     h += `<p class="small muted" style="margin:0">Para ligar, cole aqui a chave gratuita do Google (Client ID). Só precisa fazer isso uma vez.</p>
@@ -2415,7 +2419,7 @@ function driveHomeBanner() {
   const stale = !cfg.last || Date.now() - cfg.last > 86400000;
   if (!cfg.dirty && !stale) return '';
   return `<div class="item c2" style="align-items:center;margin-bottom:6px"><div class="ico">☁️</div>
-    <div class="body"><div class="t">Backup no Drive pendente</div><div class="s">Último: ${cfg.last ? new Date(cfg.last).toLocaleString('pt-BR') : 'nunca'}</div></div>
+    <div class="body"><div class="t">Backup no Drive pendente</div><div class="s">Último: ${cfg.last ? new Date(cfg.last).toLocaleString(LOC()) : 'nunca'}</div></div>
     <button class="btn sm primary" id="gBanner">Salvar agora</button></div>`;
 }
 

@@ -139,7 +139,7 @@ function isLastDose(r, key) {
 }
 function doseItem(d) {
   const st = doseState(d);
-  const badge = st === 'dada' ? `<span class="badge ok">✓ dada às ${new Date(d.given).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`
+  const badge = st === 'dada' ? `<span class="badge ok">✓ dada às ${new Date(d.given).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' })}</span>`
     : st === 'pulada' ? `<span class="badge">pulada</span>`
     : st === 'esquecida' ? `<span class="badge bad">Esquecida${d.day < today() ? ' (ontem)' : ''}</span>`
     : st === 'agora' ? `<span class="badge warn">Agora</span>` : `<span class="badge">${d.t}</span>`;
@@ -550,7 +550,7 @@ function renderCalendar(box) {
   const fromD = `${m}-01`, toD = `${m}-${pad(daysIn)}`;
   const ev = calEvents(fromD, toD);
   const byDay = {}; ev.forEach((e) => (byDay[e.day] = byDay[e.day] || []).push(e));
-  const title = first.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const title = first.toLocaleDateString(LOC(), { month: 'long', year: 'numeric' });
   let cells = '';
   for (let i = 0; i < first.getDay(); i++) cells += '<span></span>';
   for (let d = 1; d <= daysIn; d++) {
@@ -969,7 +969,7 @@ function renderBusca(q0 = '') {
 }
 
 /* ================= Resumo do mês ================= */
-const monthLabel = (ym) => { const [y, m] = ym.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
+const monthLabel = (ym) => { const [y, m] = ym.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString(LOC(), { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
 const shiftMonth = (ym, n) => addMonthsTo(ym + '-01', n).slice(0, 7);
 function costBase() {
   return state.records.filter((r) => Number(r.cost) > 0 && r.date && (petById(r.petId) || (r.type === 'despesa' && !r.petId))).flatMap(costParts);
@@ -1655,7 +1655,7 @@ function homeHealthHTML(id) {
       <button class="btn sm primary" data-breath style="margin-top:8px">⏱️ Contar agora</button></div>
     <div class="card hh"><b>💧 Água hoje</b><div class="hh-v">${vals[6]}<small> ml</small></div>
       ${ref ? `<div class="small muted">Referência: uns ${ref} ml/dia (com a água da comida úmida)</div>` : ''}
-      <div class="wbars">${vals.map((v, i) => `<div class="wb" title="${fmtD(days[i])}: ${v} ml"><div style="height:${Math.round((v / max) * 100)}%"></div><span>${'DSTQQSS'[parseD(days[i]).getDay()]}</span></div>`).join('')}</div>
+      <div class="wbars">${vals.map((v, i) => `<div class="wb" title="${fmtD(days[i])}: ${v} ml"><div style="height:${Math.round((v / max) * 100)}%"></div><span>${wdNarrow(parseD(days[i]))}</span></div>`).join('')}</div>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-water="50">+50</button><button class="btn sm" data-water="100">+100</button><button class="btn sm" data-water="0">Outro</button></div></div>
   </div>`;
 }
@@ -1829,7 +1829,7 @@ function actCardHTML(id) {
   const t = actTimer(), mine = t && t.petId === id;
   return `<div class="card hh act-card"><b>⏱️ Atividade hoje</b><div class="hh-v">${fmtMin(tot[6])}</div>
     <div class="small muted">${ACT_KINDS.map(([k, e], i) => per[6][i] ? `${e} ${fmtMin(per[6][i])}` : '').filter(Boolean).join(' · ') || 'Nada cronometrado hoje'}</div>
-    <div class="wbars act">${days.map((d, i) => `<div class="wb" title="${fmtD(d)}: ${fmtMin(tot[i])}"><div class="stack" style="height:${Math.round((tot[i] / max) * 100)}%">${ACT_KINDS.map(([k, e, c], j) => per[i][j] ? `<i style="flex:${per[i][j]};background:${c}"></i>` : '').join('')}</div><span>${'DSTQQSS'[parseD(d).getDay()]}</span></div>`).join('')}</div>
+    <div class="wbars act">${days.map((d, i) => `<div class="wb" title="${fmtD(d)}: ${fmtMin(tot[i])}"><div class="stack" style="height:${Math.round((tot[i] / max) * 100)}%">${ACT_KINDS.map(([k, e, c], j) => per[i][j] ? `<i style="flex:${per[i][j]};background:${c}"></i>` : '').join('')}</div><span>${wdNarrow(parseD(d))}</span></div>`).join('')}</div>
     <div class="small muted act-leg">${ACT_KINDS.map(([k, e, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join('')}</div>
     <button class="btn sm primary" data-timer="${id}" style="margin-top:8px">${mine ? '⏱️ Ver cronômetro (' + mmss(timerSecs(t)) + ')' : '⏱️ Iniciar cronômetro'}</button></div>`;
 }
@@ -1968,7 +1968,7 @@ function openCheckin(petId, rec) {
 }
 function checkinCardHTML(id) {
   const r = checkinOf(id), last = recsOf(id, 'checkin')[0];
-  const mes = new Date(today() + 'T12:00').toLocaleDateString('pt-BR', { month: 'long' });
+  const mes = new Date(today() + 'T12:00').toLocaleDateString(LOC(), { month: 'long' });
   const ch = r ? CHECKIN_Q.filter(([k]) => r.a?.[k] === 'mudou') : [];
   return `<div class="card hh ci-card"><b>📋 Check-in do mês</b>
     ${r ? `<div class="small" style="margin:6px 0">Feito em ${fmtD(r.date)}: ${ch.length ? `<span class="badge warn">mudou ${ch.map((q) => q[2].toLowerCase()).join(', ')}</span>` : '<span class="badge ok">tudo normal</span>'}</div>
@@ -2087,7 +2087,7 @@ function treatCardHTML(id) {
       <button class="btn primary tc-btn" data-treat="${id}" data-d="1" aria-label="Dei um petisco">+</button></div>
     ${dots ? `<div class="tc-dots">${dots}</div>` : ''}
     ${over ? `<div class="tr-warn">⚠️ Passou do limite de hoje em ${n - max}. Que tal trocar o próximo por carinho ou brincadeira?</div>` : max && n === max ? `<div class="small" style="color:var(--ok,#2f8f5b);margin-top:6px">✓ Chegou ao limite de hoje</div>` : ''}
-    <div class="small muted" style="margin-top:8px">Últimos 7 dias</div><div class="wbars act tc-week">${days.map((d, i) => `<div class="wb" title="${fmtD(d)}: ${cnt[i]}"><div class="stack" style="height:${Math.round((cnt[i] / top) * 100)}%"><i style="flex:1;background:${max && cnt[i] > max ? '#f2a7a7' : '#f7c9a0'}"></i></div><span>${'DSTQQSS'[parseD(d).getDay()]}</span></div>`).join('')}</div>
+    <div class="small muted" style="margin-top:8px">Últimos 7 dias</div><div class="wbars act tc-week">${days.map((d, i) => `<div class="wb" title="${fmtD(d)}: ${cnt[i]}"><div class="stack" style="height:${Math.round((cnt[i] / top) * 100)}%"><i style="flex:1;background:${max && cnt[i] > max ? '#f2a7a7' : '#f7c9a0'}"></i></div><span>${wdNarrow(parseD(d))}</span></div>`).join('')}</div>
     <div class="small muted">${max ? (overDays ? `Passou do limite em ${overDays} dia(s) nesta semana` : 'Dentro do limite a semana toda 💕') : 'Toque + a cada petisco que der'}</div></div>`;
 }
 { const origSA3 = smartAlerts; smartAlerts = function (petId) {
